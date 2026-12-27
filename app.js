@@ -137,6 +137,12 @@ function pad(out, ms, t, d) {
   }
   return g;
 }
+// コードの1音：やわらかい鍵盤＋うすいのこぎり波。1音ずつ鳴らすので、音を足す・抜くとそのまま聞こえる
+function chordNote(out, m, k, t, d) {
+  const g = ctx.createGain(), f = ctx.createBiquadFilter(), a = 0.085 * k; f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.setTargetAtTime(1100, t, 0.35); f.connect(g).connect(out);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + 0.02); g.gain.setTargetAtTime(a * 0.6, t + 0.05, 0.5); g.gain.setValueAtTime(a * 0.6 + a * 0.4 * Math.exp(-Math.max(0, d - 0.06) / 0.5), t + Math.max(0.06, d)); g.gain.linearRampToValueAtTime(0, t + Math.max(0.06, d) + 0.09);
+  for (const [ty, r, v, det] of [['triangle', 1, 1, 0], ['sawtooth', 1, 0.28, -7], ['sawtooth', 1, 0.28, 7], ['sine', 2, 0.22, 0]]) { const o = ctx.createOscillator(), q = ctx.createGain(); o.type = ty; o.frequency.value = mtof(m) * r; o.detune.value = det; q.gain.value = v; o.connect(q).connect(f); o.start(t); o.stop(t + Math.max(0.06, d) + 0.12); }
+}
 function fadePad(g, t) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.035, t); g.gain.linearRampToValueAtTime(0, t + 0.08); }
 const SNDS = { piano: 'ピアノ', ep: 'エレピ', pluck: 'プラック', synth: 'シンセ', organ: 'オルガン', str: 'ストリングス', bell: 'ベル' };
 function leadOn(out, m, v, t) {
@@ -213,11 +219,12 @@ function scheduleBeat(beat, t) {
   if (!T.tl.backing) return;
   if (T.tl.live && beat % 4 === 0) planBar(beat);
   playBeat(T.tl.live ? P.beat : (T.tl.beat || 'house'), beat, t);
+  if (T.tl.chn) for (const n of T.tl.chn) if (n.s >= beat - 1e-6 && n.s < beat + 1 - 1e-6) chordNote(T.bus, n.p, (n.v || 80) / 80, t + (n.s - beat) * SPB, Math.max(0.1, n.d * SPB));
   const c = chordAt(T.tl, beat);
   if (!c || !CH[c.chord]) { if (T.padG) { fadePad(T.padG, t); T.padG = null; } return; }
   bass(T.bus, CH[c.chord].bass, t + SPB / 2, SPB * 0.42);
   const repad = T.plan && T.plan.repad && beat % 4 === 0;
-  if (Math.abs(c.pos - c.start) < 1e-6 || repad) {
+  if (!T.tl.chn && (Math.abs(c.pos - c.start) < 1e-6 || repad)) {
     if (T.padG) fadePad(T.padG, t);
     T.padG = pad(T.bus, CH[c.chord].voice, t, (c.start + c.len - c.pos) * SPB);
     if (repad) T.plan.repad = false;
@@ -618,7 +625,7 @@ function tlOf(ph, seg, backing) {
     return { chords: [{ chord: c.chord, start: 0, len: c.len }], notes, total: c.len, backing, beat: ph.beat };
   }
   const total = (ph.bars || 8) * 4;
-  return { chords: ph.prog ? progToChords(ph.prog) : [], notes: ph.notes, total, backing, beat: ph.beat };
+  return { chords: ph.prog ? progToChords(ph.prog) : [], notes: ph.notes, total, backing, beat: ph.beat, chn: ph.chn || null };
 }
 function when(ph) { const d = new Date(ph.recorded || ph.created); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
 function renderLib() {
@@ -680,8 +687,8 @@ function card(ph, opts = {}) {
     for (const o of r.opts) {
       const d = document.createElement('div'); d.className = 'hr'; const nm = document.createElement('b'); nm.textContent = o.label; const cs = document.createElement('span'); cs.className = 'hc'; cs.textContent = o.prog.map(c => c.chord).join(' → '); d.append(nm, cs);
       const mk = (t, f, c) => { const b = document.createElement('button'); b.textContent = t; if (c) b.className = c; b.onclick = f; d.appendChild(b); return b; };
-      mk('▶ 聴く', () => { const same = T.on && T.card === el && T._h === o; stopAll(); T._h = null; if (same) return; T.song = false; T._seg = null; setTempo(ph.bpm || 125); startTransport(tlOf({ ...ph, prog: o.prog }, null, true), 'play', false, el); T._h = o; });
-      mk('これにする', () => { stopAll(); ph.prog = o.prog; ph.progName = o.prog.map(c => c.chord).join('→'); ph.key = r.key; ph.rev = (ph.rev || 0) + 1; push(ph); const c = card(ph, { ...opts, harm: false }); el.replaceWith(c); toast('コードを付けて保存しました'); }, 'cb');
+      mk('▶ 聴く', () => { const same = T.on && T.card === el && T._h === o; stopAll(); T._h = null; if (same) return; T.song = false; T._seg = null; setTempo(ph.bpm || 125); startTransport(tlOf({ ...ph, prog: o.prog, chn: null }, null, true), 'play', false, el); T._h = o; });
+      mk('これにする', () => { stopAll(); ph.prog = o.prog; delete ph.chn; ph.progName = o.prog.map(c => c.chord).join('→'); ph.key = r.key; ph.rev = (ph.rev || 0) + 1; push(ph); const c = card(ph, { ...opts, harm: false }); el.replaceWith(c); toast('コードを付けて保存しました'); }, 'cb');
       hb.appendChild(d);
     }
     const d = document.createElement('div'); d.className = 'hr'; d.append('コードの長さ ');

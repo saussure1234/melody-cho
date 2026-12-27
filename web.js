@@ -50,13 +50,13 @@
     return new Uint8Array([...chunk('MThd', [0, 1, 0, tr.length, 1, 224]), ...tr.flat()]);
   }
   const chords = (prog, off = 0) => { const o = []; let b = off; for (const c of prog || []) { for (const p of voice(c.chord)) o.push([b, c.bars * 4, p, 70]); b += c.bars * 4; } return o; };
-  const phraseMid = ph => mid(ph.bpm || 125, [['メロディー', 0, ph.notes.map(n => [n.s, n.d, n.p, n.v])], ...(ph.prog ? [['コード（伴奏）', 1, chords(ph.prog)]] : [])]);
+  const phraseMid = ph => mid(ph.bpm || 125, [['メロディー', 0, ph.notes.map(n => [n.s, n.d, n.p, n.v])], ...(ph.chn ? [['コード（伴奏）', 1, ph.chn.map(n => [n.s, n.d, n.p, n.v || 80])]] : ph.prog ? [['コード（伴奏）', 1, chords(ph.prog)]] : [])]);
   function songMid(items, by, bpm) {
     const mel = [], ch = []; let pos = 0;
     for (const it of items) {
       const ph = by.get(it.id); if (!ph) continue;
       if (ph.prog && it.seg != null) { const a = ph.prog.slice(0, it.seg).reduce((x, c) => x + c.bars * 4, 0), b = a + ph.prog[it.seg].bars * 4; for (const n of ph.notes) if (n.s >= a - .01 && n.s < b) mel.push([pos + n.s - a, Math.min(n.d, b - n.s), n.p, n.v]); ch.push(...chords([ph.prog[it.seg]], pos)); pos += b - a; }
-      else { for (const n of ph.notes) mel.push([pos + n.s, n.d, n.p, n.v]); ch.push(...chords(ph.prog, pos)); pos += (ph.bars || 8) * 4; }
+      else { for (const n of ph.notes) mel.push([pos + n.s, n.d, n.p, n.v]); ch.push(...(ph.chn ? ph.chn.map(n => [pos + n.s, n.d, n.p, n.v || 80]) : chords(ph.prog, pos))); pos += (ph.bars || 8) * 4; }
     }
     return mid(bpm, [['メロディー', 0, mel], ['コード（伴奏）', 1, ch]]);
   }
