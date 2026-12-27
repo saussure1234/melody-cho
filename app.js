@@ -209,10 +209,11 @@ function planBar(beat) {
 }
 function scheduleBeat(beat, t) {
   if (beat < 0) { click(T.bus, t, beat === -4); return; }
-  if (!T.tl.backing) return;
+  if (T.mode === 'edit') { const b0 = beat % T.tl.loop; for (const n of T.tl.notes) if (n.s >= b0 - 1e-6 && n.s < b0 + 1 - 1e-6) { const ts = t + (n.s - b0) * SPB; leadOff(leadOn(T.lbus, n.p, n.v || 90, ts), ts + Math.max(0.05, n.d * SPB)); } }
+  if (!T.tl.backing && T.mode !== 'edit') return;
   if (T.tl.live && beat % 4 === 0) planBar(beat);
-  playBeat(T.tl.live ? P.beat : (T.tl.beat || 'house'), beat, t);
-  const c = chordAt(T.tl, beat);
+  if (T.tl.backing) playBeat(T.tl.live ? P.beat : (T.tl.beat || 'house'), beat, t);
+  const c = T.tl.backing ? chordAt(T.tl, beat) : null;
   if (!c || !CH[c.chord]) { if (T.padG) { fadePad(T.padG, t); T.padG = null; } return; }
   bass(T.bus, CH[c.chord].bass, t + SPB / 2, SPB * 0.42);
   const repad = T.plan && T.plan.repad && beat % 4 === 0;
@@ -437,6 +438,7 @@ function showFound() {
   box.append(h, c, row);
 }
 function updateGo() {
+  if ($('#edPlay')) $('#edPlay').textContent = T.on && T.mode === 'edit' ? '■ とめる' : '▶ くり返し聴く';
   const rec = T.on && T.mode === 'rec';
   $('#go').textContent = rec ? '■ とめる（良かった所を抜き出す）' : '▶ はじめる'; $('#go').classList.toggle('stop', rec);
   $('#songPlay').textContent = T.on && T.mode === 'play' && T.song ? '■ とめる' : '▶ 通して聴く';
@@ -590,6 +592,7 @@ function frame() {
     else if (!frame.cleared) { drawRoll($('#live'), { chords: previewChords(), notes: [], loop: 32 }); }
     frame.cleared = !!cur ? false : true;
   }
+  if (T.on && T.mode === 'edit' && typeof edDraw === 'function') edDraw((ctx.currentTime - (ctx.outputLatency || 0) - T.t0) / SPB);
   if (T.on && T.mode === 'play') {
     const b = (ctx.currentTime - (ctx.outputLatency || 0) - T.t0) / SPB;
     if (T.card && T.card._draw) T.card._draw(b);
@@ -656,6 +659,7 @@ function card(ph, opts = {}) {
     btn('▶ 元の鼻歌', () => { if (au.paused) { au.currentTime = 0; au.play(); } else au.pause(); });
   }
   if (ph.source !== 'まるごと' && ph.notes.length > 2) btn(ph.prog ? 'コードを変える' : 'コードを付ける', () => { if (hb.hidden) { showHarm(); hb.hidden = false; } else hb.hidden = true; }, 'hm');
+  if (ph.notes.length) btn('整える', () => edOpen(ph, o => { const c = card(o, opts); el.replaceWith(c); }), 'cb');
   const star = btn(ph.star ? '★' : '☆', async () => { ph.star = !ph.star; star.textContent = ph.star ? '★' : '☆'; star.classList.toggle('on', ph.star); await api('/api/update', { id: ph.id, star: ph.star }); }, 'star' + (ph.star ? ' on' : ''));
   const addBtn = btn('＋曲へ', () => { SONG.items.push({ id: ph.id, seg: sel }); saveSong(); toast('曲に足しました（' + SONG.items.length + ' 個目）'); });
   btn('MIDI', () => api('/api/reveal', { id: ph.id }));
@@ -782,7 +786,7 @@ $('#songPlay').onclick = () => { if (T.on && T.song) { stopAll(); T.song = false
 $('#songExport').onclick = async () => { if (!SONG.items.length) return toast('まだ空です'); const r = await api('/api/export', { ...SONG, bpm: songBpm() }); toast(r.ok ? 'MIDI を書き出して Finder に出しました' : '書き出しに失敗：' + (r.error || '')); };
 let clearArmed = false;
 $('#songClear').onclick = () => { if (!clearArmed) { clearArmed = true; $('#songClear').textContent = 'もう一度で空にする'; setTimeout(() => { clearArmed = false; $('#songClear').textContent = '空にする'; }, 3000); return; } SONG.items = []; saveSong(); };
-window.addEventListener('keydown', e => { if (e.code === 'Space' && curTab === 'play' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('#go').click(); } });
+window.addEventListener('keydown', e => { if (e.code === 'Space' && curTab === 'play' && $('#ed').hidden && e.target.tagName !== 'INPUT') { e.preventDefault(); $('#go').click(); } });
 window.__test = { harmonize, guessKey, plan: () => P, setPlan, noteOn: (p, v = 90) => noteOn(p, v), noteOff: p => noteOff(p),
   state: () => ({ T: { on: T.on, mode: T.mode }, take: R.take ? R.take.notes.length : null, found: F ? { a: F.a, cands: F.cands } : null }),
   score: (notes, key, end) => { const prog = progOf(key), chords = progToChords(prog); return scoreTake(notes, { chords, loop: chords.reduce((a, c) => a + c.len, 0), prog }, end); } };

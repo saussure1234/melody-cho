@@ -70,6 +70,11 @@ input[type=number]{width:62px;background:var(--panel);color:var(--txt);border:1p
 .harm{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}.harm .fh{color:var(--gold);font-weight:700;margin-bottom:6px}
 .hr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:7px 0}.hr b{min-width:118px}.hc{color:var(--txt);font-size:15px;margin-right:auto}.hr .cb,.hr .nb{font-size:12px;padding:5px 9px}.hr .cb{background:var(--gold);color:var(--bg);border-color:var(--gold)}
 .hm{border-color:var(--gold2)}
+#ed{position:fixed;inset:0;background:var(--bg);z-index:20;padding:12px 18px;display:flex;flex-direction:column;gap:10px}#ed[hidden]{display:none}.noscroll{overflow:hidden}
+.edh{display:flex;align-items:center;gap:12px}.edh b{color:var(--gold);font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.edh .hint2{margin:0}.edh button{margin-left:auto;white-space:nowrap}
+.edb{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.edb .sp{flex:1}.edb button:disabled{opacity:.35}
+#edRoll{flex:1;min-height:180px;width:100%;border:1px solid var(--line);border-radius:8px;background:#100d09;touch-action:none;user-select:none;-webkit-user-select:none}
+.edt{margin:0;line-height:1.7}.card .row button.cb{background:var(--gold);color:var(--bg);border-color:var(--gold)}#toast{z-index:30}
 @media (max-width:640px){
   header{flex-wrap:wrap;gap:6px 10px;padding:8px 12px}#midi{margin-left:0;width:100%;font-size:11px}
   main{padding:10px 12px 60px}.bar{gap:8px}.saved{margin-left:0}
@@ -79,5 +84,5 @@ input[type=number]{width:62px;background:var(--panel);color:var(--txt);border:1p
   .rule .r1,.chsel .hint2,.hint{display:none}.rule{margin:2px 0 6px}#where{display:block}
   .bar{margin-bottom:8px}label{font-size:12px}input[type=range]{width:74px}.cb,.nb{min-width:0;padding:6px 9px}.chsel .lbl2{margin:0 2px}.saved{font-size:12px}
   button.big{padding:9px 14px}
-  #cards{grid-template-columns:1fr}
+  #cards{grid-template-columns:1fr}#ed{padding:8px 8px 12px}.edb{gap:6px}.edb button{padding:6px 8px;font-size:12px}.edt{display:block;font-size:11px}
 }

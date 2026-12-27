@@ -27,6 +27,12 @@
       if (st.mac) for (const q of w) { const ph = await tx(['phrases'], 'readonly', s => rq(s('phrases').get(q.id))); if (!ph || await toMac('/api/save', ph)) await tx(['tomac'], 'readwrite', async s => { const now = await rq(s('tomac').get(q.id)); if (now && now.rev === q.rev) s('tomac').delete(q.id); }); else break; }
     } finally { busy = false; show(); }
   }
+  // Mac に Claude が置いた「整えた物」を受け取る（この機器の中にも入れる）
+  async function inbox() {
+    if (!onMac || !st.mac) return [];
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 3500);
+    try { const l = await (await fetch(MAC + '/api/inbox', { signal: c.signal, targetAddressSpace: 'loopback' })).json(); for (const ph of l) await tx(['phrases', 'trash'], 'readwrite', async s => { const cur = await rq(s('phrases').get(ph.id)), gone = await rq(s('trash').get(ph.id)); if (!gone && (!cur || (cur.crev || 0) < (ph.crev || 1))) s('phrases').put(ph); }); return l; } catch (e) { return []; } finally { clearTimeout(t); }
+  }
   async function show() {
     const el = document.querySelector('#where'); if (!el) return;
     if (!onMac) { el.textContent = '録音はこの機器の中に残ります'; return; }
@@ -73,6 +79,7 @@
     if (path === '/api/trash') { await tx(['phrases', 'trash', 'tomac'], 'readwrite', async s => { const ph = await rq(s('phrases').get(body.id)); if (ph) s('trash').put(ph); s('phrases').delete(body.id); s('tomac').delete(body.id); }); return { ok: true }; }
     if (path === '/api/reveal') { const ph = await tx(['phrases'], 'readonly', s => rq(s('phrases').get(body.id))); if (ph) await give(phraseMid(ph), ph.id + '.mid', 'audio/midi'); return { ok: true }; }
     if (path === '/api/export') { const by = new Map((await all('phrases')).map(p => [p.id, p])); await give(songMid(body.items || [], by, +body.bpm || 125), ((body.name || '曲の下書き').replace(/[\/\\:]/g, '')) + '.mid', 'audio/midi'); return { ok: true }; }
+    if (path === '/api/inbox') return inbox();
     if (path === '/api/hum/scan') return { ok: true, added: 0, waiting: 0 };
     return { ok: true };
   };
