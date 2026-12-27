@@ -349,7 +349,7 @@ function progFrom(tl, a, len) {
   return out;
 }
 function progLabel(prog) { const seq = []; for (const c of prog) if (seq[seq.length - 1] !== c.chord) seq.push(c.chord); const u = [...new Set(seq)]; return u.length === 1 ? u[0] + ' だけ' : seq.slice(0, 4).join('→') + (seq.length > 4 ? '…' : ''); }
-const nowKey = () => P.mode === 'on' ? P.key : P.mark === 'none' ? null : P.mark;
+const nowKey = () => P.mode === 'on' ? P.key : isPad() ? padKey() : P.mark === 'none' ? null : P.mark;
 function takeObj(tk, now) {
   const notes = takeNotes(tk, now);
   const bars = Math.max(1, Math.ceil(Math.max(now, ...notes.map(n => n.s + n.d)) / 4));
@@ -507,7 +507,23 @@ const isBlack = p => [1, 3, 6, 8, 10].includes(pc(p));
 let octShift = 0;
 function kbRange() { const o = octShift * 12; return $('#kb').clientWidth < 620 ? [60 + o, 77 + o] : [48 + o, 84 + o]; }
 // 画面の鍵盤を指・マウスで弾く（何本でも同時に。すべらせると次の音へ移る）
+// 合う音だけの鍵盤：キーの7音だけを太い板で並べる（スマホは2段＝下が低い・上が1オクターブ高い）。上の方を押すほど強い
+const isPad = () => (P.kb || ($('#kb').clientWidth < 620 ? 'pad' : 'piano')) === 'pad';
+const padKey = () => P.mode === 'on' ? P.key : P.mark !== 'none' ? P.mark : 'Fm';
+function pads() {
+  const cv = $('#kb'), w = cv.clientWidth, h = cv.clientHeight, k = padKey(), r = keyRoot(k), of = [...scaleOf(k)].map(p => (p - r + 12) % 12); if (P.lead && keyMinor(k) && !of.includes(11)) of.push(11); of.sort((a, b) => a - b);
+  const rows = w < 620 ? 2 : 1, base = 48 + ((r - 48) % 12 + 12) % 12 + octShift * 12, out = [], n = of.length, cols = rows === 2 ? n : n * 2 + 1, cw = w / cols, rh = h / rows;
+  for (let q = 0; q < rows; q++) for (let c = 0; c < cols; c++) out.push({ p: base + of[c % n] + 12 * (Math.floor(c / n) + q), x: c * cw, y: h - (q + 1) * rh, w: cw, h: rh, root: c % n === 0, out: of[c % n] === 11 && P.lead }); return out;
+}
+function velAt(y) { if (!isPad()) return 92; const h = $('#kb').clientHeight, rows = $('#kb').clientWidth < 620 ? 2 : 1, rh = h / rows, f = 1 - ((y % rh) + rh) % rh / rh; return Math.round(46 + 76 * Math.max(0, Math.min(1, (f - 0.08) / 0.84))); }
+function drawPads(g, w, h, chord) {
+  const cp = chord && CH[chord] ? CH[chord].pcs : []; for (const k of pads()) {
+    const on = pressed.has(k.p), ch = cp.includes(pc(k.p)), x = k.x + 2, y = k.y + 2, ww = k.w - 4, hh = k.h - 4, gr = g.createLinearGradient(0, y, 0, y + hh), a = on ? ['#c9f0ff', '#4fb4e6'] : ch || (!chord && k.root) ? ['#ffe2a0', '#a97a22'] : k.out ? ['#f0b3a4', '#8a4636'] : ['#f4eee0', '#8f8875']; gr.addColorStop(0, a[0]); gr.addColorStop(1, a[1]); g.fillStyle = gr; g.beginPath(); g.roundRect(x, y, ww, hh, 9); g.fill();
+    g.fillStyle = '#1a1408'; g.textAlign = 'center'; g.font = 'bold ' + Math.min(17, ww * 0.36) + 'px sans-serif'; g.fillText(JA[pc(k.p)], x + ww / 2, y + hh - 12); if (k.root) { g.font = '10px sans-serif'; g.fillText(['低', '', '高'][Math.max(0, Math.min(2, Math.floor(k.p / 12) - 4))] || '', x + ww / 2, y + 14); }
+  }
+}
 function keyAt(x, y) {
+  if (isPad()) { const L = pads(), k = L.find(k => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h); return k ? k.p : L.reduce((a, b) => Math.hypot(b.x + b.w / 2 - x, b.y + b.h / 2 - y) < Math.hypot(a.x + a.w / 2 - x, a.y + a.h / 2 - y) ? b : a).p; }
   const cv = $('#kb'), w = cv.clientWidth, h = cv.clientHeight, [lo, hi] = kbRange(), whites = []; for (let p = lo; p <= hi; p++) if (!isBlack(p)) whites.push(p);
   const ww = w / whites.length;
   if (y < h * 0.6) for (let i = 0; i < whites.length; i++) { const b = whites[i] + 1; if (b <= hi && isBlack(b)) { const x0 = (i + 1) * ww - ww * 0.36; if (x >= x0 && x <= x0 + ww * 0.72) return b; } }
@@ -516,14 +532,14 @@ function keyAt(x, y) {
 function initTouch() {
   const cv = $('#kb'), F_ = new Map();
   const pos = e => { const r = cv.getBoundingClientRect(); return keyAt(e.clientX - r.left, e.clientY - r.top); };
-  cv.addEventListener('pointerdown', e => { e.preventDefault(); audio(); if (ctx.state !== 'running') ctx.resume(); try { cv.setPointerCapture(e.pointerId); } catch (x) { } const p = pos(e); F_.set(e.pointerId, p); noteOn(p, 92, e.timeStamp); });
-  cv.addEventListener('pointermove', e => { if (!F_.has(e.pointerId)) return; const p = pos(e), q = F_.get(e.pointerId); if (p !== q) { F_.set(e.pointerId, p); if (![...F_.values()].filter((v, i, a) => v === q).length) noteOff(q, e.timeStamp); noteOn(p, 92, e.timeStamp); } });
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); audio(); if (ctx.state !== 'running') ctx.resume(); try { cv.setPointerCapture(e.pointerId); } catch (x) { } const p = pos(e); F_.set(e.pointerId, p); noteOn(p, velAt(e.clientY - cv.getBoundingClientRect().top), e.timeStamp); });
+  cv.addEventListener('pointermove', e => { if (!F_.has(e.pointerId)) return; const p = pos(e), q = F_.get(e.pointerId); if (p !== q) { F_.set(e.pointerId, p); if (![...F_.values()].filter((v, i, a) => v === q).length) noteOff(q, e.timeStamp); noteOn(p, velAt(e.clientY - cv.getBoundingClientRect().top), e.timeStamp); } });
   const up = e => { if (!F_.has(e.pointerId)) return; const p = F_.get(e.pointerId); F_.delete(e.pointerId); noteOff(p, e.timeStamp); };
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => cv.addEventListener(n, up)); cv.addEventListener('contextmenu', e => e.preventDefault());
   $('#octD').onclick = () => { octShift = Math.max(-2, octShift - 1); }; $('#octU').onclick = () => { octShift = Math.min(2, octShift + 1); };
 }
 function drawKeyboard(chord) {
-  const [g, w, h] = fit($('#kb')); g.clearRect(0, 0, w, h);
+  const [g, w, h] = fit($('#kb')); g.clearRect(0, 0, w, h); if (isPad()) return drawPads(g, w, h, chord);
   const [lo, hi] = kbRange(), whites = []; for (let p = lo; p <= hi; p++) if (!isBlack(p)) whites.push(p);
   const ww = w / whites.length, cp = chord && CH[chord] ? CH[chord].pcs : [];
   const kind = p => cp.includes(pc(p)) ? 'chord' : SCALE.has(pc(p)) ? 'scale' : 'out';
@@ -580,6 +596,7 @@ function setPlan(ch, say) {
   document.querySelectorAll('.md').forEach(b => b.classList.toggle('on', b.dataset.m === P.mode));
   document.querySelectorAll('.bt').forEach(b => b.classList.toggle('on', b.dataset.b === P.beat));
   document.querySelectorAll('.nb').forEach(b => b.classList.toggle('on', +b.dataset.n === P.n));
+  const pd = isPad(); $('#play').classList.toggle('pad', pd); $('#kPad').classList.toggle('on', pd); $('#kPia').classList.toggle('on', !pd); $('#kKey').value = padKey(); $('#kKeyW').hidden = !pd; $('#kLeadW').hidden = !pd || !keyMinor(padKey()); $('#kLead').checked = !!P.lead; $('#kLeadT').textContent = JA[(keyRoot(padKey()) + 11) % 12] + ' も入れる';
   $('#snd').value = P.snd; $('#mark').value = P.mark; $('#ckey').value = P.key; $('#seven').checked = P.seven;
   const pal = $('#pal'); pal.innerHTML = ''; for (const c of diatonic(P.key, P.seven)) { const b = document.createElement('button'); b.className = 'cb'; b.textContent = c; b.onclick = () => addChord(c); pal.appendChild(b); }
   const box = $('#seq'); box.innerHTML = ''; P.seq.forEach((c, i) => { const b = document.createElement('button'); b.className = 'cb on'; b.textContent = c + ' ✕'; b.onclick = () => setPlan({ seq: P.seq.filter((x, j) => j !== i) }, true); box.appendChild(b); }); if (!P.seq.length) box.innerHTML = '<span class="hint2">上のコードを押すと、押した順に並びます</span>';
@@ -823,6 +840,8 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = async () => {
 for (const [k, v] of Object.entries(BEATS)) { const b = document.createElement('button'); b.className = 'bt'; b.dataset.b = k; b.textContent = v; b.onclick = () => setPlan({ beat: k }); $('#beats').appendChild(b); }
 for (const [k, v] of Object.entries(SNDS)) $('#snd').add(new Option(v, k)); $('#snd').onchange = () => { setPlan({ snd: $('#snd').value }); $('#snd').blur(); if (P.snd === 'gp') gpLoad(); };
 $('#mark').add(new Option('なし（どの音も自由）', 'none')); for (const k of [...MIN_, ...MAJ_]) { $('#mark').add(new Option(keyName(k), k)); $('#ckey').add(new Option(keyName(k), k)); }
+for (const k of [...MIN_, ...MAJ_]) $('#kKey').add(new Option(keyName(k), k)); $('#kKey').onchange = () => { setPlan(P.mode === 'on' ? { key: $('#kKey').value } : { mark: $('#kKey').value }); $('#kKey').blur(); };
+$('#kPad').onclick = () => setPlan({ kb: 'pad', ...(P.mode !== 'on' && P.mark === 'none' ? { mark: 'Fm' } : {}) }); $('#kPia').onclick = () => setPlan({ kb: 'piano', ...(P.mode !== 'on' ? { mark: 'none' } : {}) }); $('#kLead').onchange = () => setPlan({ lead: $('#kLead').checked }); $('#optB').onclick = () => { const o = $('#play').classList.toggle('opt'); $('#optB').textContent = o ? '設定 ▴' : '設定 ▾'; };
 $('#mark').onchange = () => { setPlan({ mark: $('#mark').value }); $('#mark').blur(); }; $('#ckey').onchange = () => { setPlan({ key: $('#ckey').value }); $('#ckey').blur(); }; $('#seven').onchange = () => setPlan({ seven: $('#seven').checked });
 for (const n of FLAT) $('#fr').add(new Option(n, n)); for (const [k, v] of Object.entries(QNAME)) $('#fq').add(new Option(v, k)); $('#fadd').onclick = () => addChord($('#fr').value + $('#fq').value);
 document.querySelectorAll('.md').forEach(b => b.onclick = () => setPlan({ mode: b.dataset.m }, true));

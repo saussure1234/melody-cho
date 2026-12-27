@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=24cc6b1b">
+<link rel="stylesheet" href="style.css?v=a5c9a462">
 </head>
 <body>
 <header>
@@ -30,7 +30,7 @@
 <main>
 <section id="play" class="tab on">
   <div class="bar">
-    <button id="go" class="big">▶ はじめる</button>
+    <button id="go" class="big">▶ はじめる</button><button id="optB">設定 ▾</button>
     <label>テンポ <button id="bpmD" class="sm">−</button><input id="bpm" type="number" min="40" max="220" inputmode="numeric"><button id="bpmU" class="sm">＋</button></label>
     <label>鍵盤の音 <select id="snd"></select></label>
     <label>後ろの大きさ <input id="vB" type="range" min="0" max="100" value="60"></label>
@@ -57,7 +57,7 @@
     <span class="r0">コードは鳴りません。好きに弾いて、いいのが出たら <b>とめる</b>。その8小節に<b>合うコードを3案</b>出します（暗い／切ない／明るい）。聴いて選ぶだけです。</span>
     <span class="r1">鍵盤の <span class="g">金色</span>＝いまのコードに一番合う音、名前つき＝合う音、×＝ぶつかりやすい音。コードは押した順に並び、並びの方を押すと外れます。録音は止まらず、次の小節から変わります。</span>
   </div>
-  <div class="oct"><button id="octD">◀ 低い音</button><span>画面の鍵盤を指で弾けます</span><button id="octU">高い音 ▶</button></div>
+  <div class="oct"><button id="octD">◀ 低い</button><span class="seg"><button id="kPad" class="tg">合う音だけ</button><button id="kPia" class="tg">普通の鍵盤</button></span><span id="kKeyW">キー <select id="kKey"></select></span><label id="kLeadW"><input id="kLead" type="checkbox"><span id="kLeadT"></span></label><button id="octU">高い ▶</button></div>
   <canvas id="kb" class="kb"></canvas>
   <canvas id="live" class="roll"></canvas>
   <div class="hint">「はじめる」から「とめる」まで、弾いた音はぜんぶ録音されます（ライブラリの「まるごと」）。いいのが弾けたら <b>とめる（スペースキー）</b> → 止める前の良かった8小節を自動で抜き出して★を付け、ここに出します。</div>
@@ -116,10 +116,10 @@
 <div id="send" hidden><div class="sbx"><b>スマホへ送る</b><div id="sendT"></div><canvas id="sendQ"></canvas><div id="sendM" class="hint show"></div><div class="row"><button id="sendC" class="cb">リンクをコピー</button><button id="sendX">閉じる</button></div></div></div>
 <div id="got" hidden><div class="sbx gb"><b>メロディーが届きました</b><div class="hint show">下の「▶ コードつき」で聴けます。ライブラリにも入れてあります</div><div id="gotB"></div><div class="row"><button id="gotX" class="cb">閉じる</button></div></div></div>
 <div id="toast"></div>
-<script>window.VER="24cc6b1b"</script>
-<script src="web.js?v=24cc6b1b"></script>
-<script src="app.js?v=24cc6b1b"></script>
-<script src="edit.js?v=24cc6b1b"></script>
-<script src="send.js?v=24cc6b1b"></script>
+<script>window.VER="a5c9a462"</script>
+<script src="web.js?v=a5c9a462"></script>
+<script src="app.js?v=a5c9a462"></script>
+<script src="edit.js?v=a5c9a462"></script>
+<script src="send.js?v=a5c9a462"></script>
 </body>
 </html>

@@ -63,7 +63,7 @@ canvas.kb{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-to
 .oct{display:none;justify-content:space-between;align-items:center;margin:0 0 6px;color:var(--dim);font-size:12px}
 .grp{display:inline-flex;flex-wrap:wrap;gap:6px}.bt.on,.md.on{background:var(--gold);color:var(--bg);border-color:var(--gold);font-weight:700}
 input[type=number]{width:62px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 4px;font-size:14px;text-align:center}button.sm{padding:4px 9px}
-.oct{display:flex}.mk{margin-left:14px}
+.oct{display:flex;gap:8px;flex-wrap:wrap}.oct #octU{margin-left:auto}#optB{display:none}#kKeyW[hidden],#kLeadW[hidden]{display:none}.pad canvas.kb{height:170px}.mk{margin-left:14px}
 #free{font-size:34px;font-weight:700;color:var(--gold);line-height:1.2}.fre{display:none}.r0{display:none}
 .nochord #cbox,.nochord .cur,.nochord .nxt,.nochord .r1{display:none}.nochord .fre,.nochord .r0{display:block}.nochord .now{grid-template-columns:3fr 1fr}
 #play:not(.nochord) .mk{display:none}
@@ -90,7 +90,9 @@ input[type=number]{width:62px;background:var(--panel);color:var(--txt);border:1p
   main{padding:10px 12px 60px}.bar{gap:8px}.saved{margin-left:0}
   nav button{padding:6px 10px;font-size:14px}
   .now{grid-template-columns:1.5fr 1fr 1fr;gap:6px}.now>div{padding:8px 10px}#cName{font-size:34px}#nName,#barN{font-size:20px}.notes{font-size:12px}
-  #free{font-size:26px}.nochord .now{grid-template-columns:2.4fr 1fr}.mk{margin-left:0}.hr b{min-width:0;width:100%}canvas.kb{height:190px}canvas.roll{height:120px}
+  #free{font-size:26px}.nochord .now{grid-template-columns:2.4fr 1fr}.mk{margin-left:0}.hr b{min-width:0;width:100%}canvas.kb{height:190px}.pad canvas.kb{height:min(46vh,340px)}canvas.roll{height:110px}
+  #optB{display:inline-block}#play:not(.opt) .bar.chsel,#play:not(.opt) .bar label:has(#snd),#play:not(.opt) .bar label:has(#vB),#play:not(.opt) .bar label:has(#vL),#play:not(.opt) #cbox,#play:not(.opt) .rule,#play:not(.opt) .saved{display:none}
+  .oct button{padding:7px 9px;font-size:12px}.oct select{max-width:104px}.now>div{padding:5px 10px}
   .rule .r1,.chsel .hint2,.hint{display:none}.rule{margin:2px 0 6px}#where{display:block}
   .bar{margin-bottom:8px}label{font-size:12px}input[type=range]{width:74px}.cb,.nb{min-width:0;padding:6px 9px}.chsel .lbl2{margin:0 2px}.saved{font-size:12px}
   button.big{padding:9px 14px}
