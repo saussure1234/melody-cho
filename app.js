@@ -694,6 +694,7 @@ function card(ph, opts = {}) {
   if (ph.notes.length || ph.bas) btn('整える', () => edOpen(ph, o => { const c = card(o, opts); el.replaceWith(c); }), 'cb');
   const star = btn(ph.star ? '★' : '☆', async () => { ph.star = !ph.star; star.textContent = ph.star ? '★' : '☆'; star.classList.toggle('on', ph.star); await api('/api/update', { id: ph.id, star: ph.star }); }, 'star' + (ph.star ? ' on' : ''));
   const addBtn = btn('＋曲へ', () => { SONG.items.push({ id: ph.id, seg: sel }); saveSong(); toast('曲に足しました（' + SONG.items.length + ' 個目）'); });
+  if (ph.source !== 'まるごと') btn('スマホへ', () => sendOpen(ph));
   btn('MIDI', () => api('/api/reveal', { id: ph.id }));
   let armed = false;
   const del = btn('ゴミ箱', async () => {
