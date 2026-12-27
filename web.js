@@ -4,6 +4,7 @@
 (() => {
   const DB = 'melody-cho', MAC = 'http://127.0.0.1:8765', voice = n => ((CH[n] || {}).voice || []);
   const onMac = /Mac/.test(navigator.platform || '') && !(navigator.maxTouchPoints > 1), st = { mac: null };
+  window.SNDBASE = onMac ? MAC : 'https://127.0.0.1:1'; window.SNDOPT = { targetAddressSpace: 'loopback' };
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((ok, ng) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => { for (const n of ['phrases', 'trash', 'tomac']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => { dbp = null; ng(r.error); }; }));
   // 書き込みは「終わった」と確かめてから成功を返す
