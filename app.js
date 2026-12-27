@@ -769,7 +769,7 @@ document.querySelectorAll('.nb').forEach(b => b.onclick = () => setPlan({ n: +b.
 $('#cSong').onclick = () => setPlan({ key: 'Fm', seven: false, seq: [...SONG4] }, true); $('#cClear').onclick = () => setPlan({ seq: [] }, true);
 setPlan({});
 const bpmVal = () => Math.max(40, Math.min(220, Math.round(+$('#bpm').value) || 125));
-$('#bpm').value = localStorage.getItem('bpm') || '125';
+$('#bpm').value = localStorage.getItem('bpm') || '124';
 $('#bpm').onchange = () => { $('#bpm').value = bpmVal(); localStorage.setItem('bpm', $('#bpm').value); $('#bpm').blur(); if (T.on && T.mode === 'rec') { stopAll(false); startRec(); } };
 for (const [id, d] of [['#bpmD', -1], ['#bpmU', 1]]) $(id).onclick = () => { $('#bpm').value = bpmVal() + d; $('#bpm').onchange(); };
 $('#go').onclick = () => { if (T.on && T.mode === 'rec') stopAll(true); else startRec(); };
