@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=77b2ffae">
+<link rel="stylesheet" href="style.css?v=a3a5ae2a">
 </head>
 <body>
 <header>
@@ -21,6 +21,7 @@
   <nav>
     <button data-tab="play" class="on">弾く</button>
     <button data-tab="lib">ライブラリ <span id="libN"></span></button>
+    <button data-tab="fin">本提出 <span id="finN"></span></button>
     <button data-tab="song">曲</button>
   </nav>
   <div id="midi">鍵盤：確認中…</div>
@@ -76,6 +77,11 @@
   <button id="more" class="more">もっと見る</button>
 </section>
 
+<section id="fin" class="tab">
+  <div class="hint show">実際の曲で使うと決めた物だけの棚です。コードの型が同じ物どうしは、入れ替えたり、つなげたりできます。Mac で開くと、ロジック用の MIDI も自動で「本提出」フォルダに入ります。</div>
+  <div id="finBox"></div>
+</section>
+
 <section id="song" class="tab">
   <div class="bar">
     <label>名前 <input id="songName" type="text"></label>
@@ -104,13 +110,13 @@
   <canvas id="edRoll"></canvas>
   <div id="edTakes" class="edb" hidden></div>
   <div class="ask"><div class="askh"><b>Claude に整えてもらう</b><span id="edAskTo"></span></div><div class="askr"><textarea id="edText" rows="1" placeholder="例：後半だけ、もっと上に上がって／ここは音を減らして、最後を伸ばして"></textarea><button id="edSend" class="big">整えて</button></div><div id="edSay"></div></div>
-  <div class="edb"><span class="hint2 edt"><b class="g">黄色</b>＝メロディー、<b class="c">青緑の長い音</b>＝コード。どちらも、つかんで動かす・右はじで伸ばす・⌫で消す。右クリックで全部の道具。一番上の帯＝ループ</span><span class="sp"></span><button id="edNew">別に保存</button><button id="edSave" class="big">保存 ⌘S</button></div>
+  <div class="edb"><span class="hint2 edt"><b class="g">黄色</b>＝メロディー、<b class="c">青緑の長い音</b>＝コード。どちらも、つかんで動かす・右はじで伸ばす・⌫で消す。右クリックで全部の道具。一番上の帯＝ループ</span><span class="sp"></span><button id="edNew">別に保存</button><button id="edFin" class="fin">本提出にする</button><button id="edSave" class="big">保存 ⌘S</button></div>
 </div>
 <div id="edMenu" hidden></div>
 <div id="toast"></div>
-<script>window.VER="77b2ffae"</script>
-<script src="web.js?v=77b2ffae"></script>
-<script src="app.js?v=77b2ffae"></script>
-<script src="edit.js?v=77b2ffae"></script>
+<script>window.VER="a3a5ae2a"</script>
+<script src="web.js?v=a3a5ae2a"></script>
+<script src="app.js?v=a3a5ae2a"></script>
+<script src="edit.js?v=a3a5ae2a"></script>
 </body>
 </html>

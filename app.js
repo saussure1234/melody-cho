@@ -616,7 +616,7 @@ async function loadLib() {
   todayN = LIB.filter(p => p.source === '鍵盤' && (p.created || '').slice(0, 10) === today).length;
   { const sel = $('#fChord'), v = sel.value, cs = [...new Set(LIB.flatMap(p => (p.prog || []).map(c => c.chord)))].sort(); sel.innerHTML = '<option value="">ぜんぶ</option><option>コードなし</option>' + cs.map(c => `<option>${c}</option>`).join(''); sel.value = [...sel.options].some(o => o.value === v) ? v : ''; }
   $('#saved').textContent = todayN; $('#libN').textContent = LIB.length ? `(${LIB.length})` : '';
-  renderLib(); renderSong();
+  renderLib(); renderSong(); finCount(); if (curTab === 'fin') renderFin();
 }
 function tlOf(ph, seg, backing) {
   if (ph.prog && seg != null) {
@@ -666,7 +666,8 @@ function card(ph, opts = {}) {
     const au = new Audio('/' + ph.audio);
     btn('▶ 元の鼻歌', () => { if (au.paused) { au.currentTime = 0; au.play(); } else au.pause(); });
   }
-  if (ph.source !== 'まるごと' && ph.notes.length > 2) btn(ph.prog ? 'コードを変える' : 'コードを付ける', () => { if (hb.hidden) { showHarm(); hb.hidden = false; } else hb.hidden = true; }, 'hm');
+  if (ph.source !== 'まるごと' && ph.notes.length) btn(ph.final ? '本提出 ✓' : '本提出にする', async () => { await setFinal(ph, !ph.final); const c = card(ph, opts); el.replaceWith(c); }, 'fin' + (ph.final ? ' on' : ''));
+  if (ph.source !== 'まるごと' && ph.notes.length > 2 && !opts.shelf) btn(ph.prog ? 'コードを変える' : 'コードを付ける', () => { if (hb.hidden) { showHarm(); hb.hidden = false; } else hb.hidden = true; }, 'hm');
   if (ph.notes.length) btn('整える', () => edOpen(ph, o => { const c = card(o, opts); el.replaceWith(c); }), 'cb');
   const star = btn(ph.star ? '★' : '☆', async () => { ph.star = !ph.star; star.textContent = ph.star ? '★' : '☆'; star.classList.toggle('on', ph.star); await api('/api/update', { id: ph.id, star: ph.star }); }, 'star' + (ph.star ? ' on' : ''));
   const addBtn = btn('＋曲へ', () => { SONG.items.push({ id: ph.id, seg: sel }); saveSong(); toast('曲に足しました（' + SONG.items.length + ' 個目）'); });
@@ -723,6 +724,29 @@ function harmonize(ns, bars, n, key) {
   });
   return { key, n, opts };
 }
+// ================= 本提出：実際の曲で使うと決めた物の棚 =================
+const finals = () => LIB.filter(p => p.final).sort((a, b) => (a.final.no || 0) - (b.final.no || 0));
+async function setFinal(ph, on) {
+  if (on) { const no = Math.max(0, ...finals().map(p => p.final.no || 0)) + 1; ph.final = { no, at: localIso(), name: (ph.final && ph.final.name) || (ph.title || '').replace(/（.*?）/g, '').split('→').pop().trim().slice(0, 24) || 'メロディー' }; } else ph.final = null;
+  ph.rev = (ph.rev || 0) + 1; if (!LIB.includes(ph)) { const i = LIB.findIndex(p => p.id === ph.id); if (i >= 0) LIB[i] = ph; else LIB.unshift(ph); } const ok = await push(ph); toast(on ? (ok ? '本提出に入れました' : '本提出に入れました（この画面の中に控え）') : '本提出から外しました（ライブラリには残ります）'); finCount(); if (curTab === 'fin') renderFin();
+}
+function finCount() { const n = finals().length; $('#finN').textContent = n ? `(${n})` : ''; }
+// コードの型：キーに関係なく、主音から数えた番号で比べる（1＝主音のコード）
+const DEG = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7'];
+function shape(ph) { if (!ph.prog || !ph.prog.some(c => CH[c.chord])) return null; const k = ph.key && ph.key !== 'none' ? ph.key : guessKey(ph.notes), r = keyRoot(k); return ph.prog.map(c => { const m = /^([A-G][♭♯]?)/.exec(c.chord); return m ? DEG[(NOTE_PC[m[1]] - r + 12) % 12] : '–'; }).filter((x, i, a) => x !== a[i - 1]).join(' → '); }
+function variation(ph, keep) { return { ...ph, id: newId('k'), created: localIso(), rev: 0, crev: undefined, by: undefined, final: null, star: true, title: (ph.final ? ph.final.name : ph.title || '') + (keep ? ' の別案' : ' と同じコード'), memo: '', from: ph.id, notes: keep ? ph.notes.map(n => ({ ...n })) : [] }; }
+function renderFin() {
+  const box = $('#finBox'), L = finals(); box.innerHTML = ''; finCount(); if (!L.length) { box.innerHTML = '<div class="hint show">まだありません。ライブラリか「整える」の画面で「本提出」を押すと、ここに並びます。</div>'; return; }
+  const by = new Map(); for (const p of L) { const s = shape(p) || 'コードなし'; if (!by.has(s)) by.set(s, []); by.get(s).push(p); }
+  for (const [s, ps] of by) {
+    const h = document.createElement('div'); h.className = 'finh'; h.innerHTML = '<b></b><span></span>'; h.children[0].textContent = s === 'コードなし' ? 'コードなし' : 'コードの型　' + s; h.children[1].textContent = ps.length > 1 ? `${ps.length}本。型が同じなので、そのままつなげられます` : 'この型はまだ1本。同じコードで別のメロディーを作ると、曲の部品になります'; box.appendChild(h);
+    const g = document.createElement('div'); g.className = 'fing'; box.appendChild(g);
+    for (const p of ps) {
+      const w = document.createElement('div'); w.className = 'finc'; const t = document.createElement('div'); t.className = 'fint'; const no = document.createElement('span'); no.textContent = String(p.final.no).padStart(2, '0'); const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.final.name; nm.onchange = () => { p.final.name = nm.value.trim() || p.final.name; p.rev = (p.rev || 0) + 1; push(p); }; const inf = document.createElement('i'); inf.textContent = `${p.key && p.key !== 'none' ? keyName(p.key) : ''}　テンポ${p.bpm}　${p.bars}小節`; t.append(no, nm, inf);
+      const r = document.createElement('div'); r.className = 'row'; const mk = (x, f, c) => { const b = document.createElement('button'); b.textContent = x; if (c) b.className = c; b.onclick = f; r.appendChild(b); }; mk('同じコードで別のメロディーを弾く', () => edOpen(variation(p, false), null, true), 'cb'); mk('これを元に別案を作る', () => edOpen(variation(p, true), null)); w.append(t, card(p, { shelf: true }), r); g.appendChild(w);
+    }
+  }
+}
 async function humScan(quiet) {
   const r = await api('/api/hum/scan', {});
   if (!r.ok) { if (!quiet) toast(r.error || '取り込めませんでした'); return; }
@@ -770,6 +794,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = async () => {
   curTab = b.dataset.tab; frame.cleared = false;
   if (curTab === 'lib') { if (libDirty) await loadLib(); else renderLib(); if (!humTried) { humTried = true; humScan(true); } }
   if (curTab === 'song') { if (libDirty) await loadLib(); renderSong(); }
+  if (curTab === 'fin') { if (libDirty) await loadLib(); renderFin(); }
 });
 for (const [k, v] of Object.entries(BEATS)) { const b = document.createElement('button'); b.className = 'bt'; b.dataset.b = k; b.textContent = v; b.onclick = () => setPlan({ beat: k }); $('#beats').appendChild(b); }
 for (const [k, v] of Object.entries(SNDS)) $('#snd').add(new Option(v, k)); $('#snd').onchange = () => { setPlan({ snd: $('#snd').value }); $('#snd').blur(); };
