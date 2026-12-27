@@ -2,15 +2,35 @@
 // メロディー帳：伴奏を流す → 鍵盤で弾いた音をぜんぶ残す → ライブラリ → 曲
 let BPM = 125, SPB = 60 / BPM;
 function setTempo(b) { BPM = +b || 125; SPB = 60 / BPM; }
-const TEMPOS = [118, 120, 122, 124, 125, 126, 128];
 const JA = ['ド', 'レ♭', 'レ', 'ミ♭', 'ミ', 'ファ', 'ソ♭', 'ソ', 'ラ♭', 'ラ', 'シ♭', 'シ'];
-const SCALE = new Set([5, 7, 8, 10, 0, 1, 3]); // F マイナー
-const CH = {
+const NOTE_PC = { 'C': 0, 'C♯': 1, 'D♭': 1, 'D': 2, 'D♯': 3, 'E♭': 3, 'E': 4, 'F': 5, 'F♯': 6, 'G♭': 6, 'G': 7, 'G♯': 8, 'A♭': 8, 'A': 9, 'A♯': 10, 'B♭': 10, 'B': 11 };
+const QUAL = { 'm': [0, 3, 7], '': [0, 4, 7], 'm7': [0, 3, 7, 10], 'maj7': [0, 4, 7, 11], '7': [0, 4, 7, 10], 'm9': [0, 3, 7, 10, 14], 'sus4': [0, 5, 7], 'dim': [0, 3, 6] };
+const QNAME = { 'm': 'マイナー（m）', '': 'メジャー', 'm7': 'm7', 'maj7': 'maj7', '7': '7', 'm9': 'm9', 'sus4': 'sus4', 'dim': 'dim' };
+function makeChord(name) {
+  const m = /^([A-G][♭♯]?)(.*)$/.exec(name || ''); if (!m || !(m[1] in NOTE_PC) || !(m[2] in QUAL)) return null;
+  const root = NOTE_PC[m[1]], pcs = QUAL[m[2]].map(i => (root + i) % 12);
+  return { pcs, voice: pcs.map(p => 46 + ((p - 46) % 12 + 12) % 12).sort((a, b) => a - b), bass: 29 + ((root - 29) % 12 + 12) % 12 };
+}
+// キー（合う音）。'none'＝どの音も自由
+const MIN_ = ['Cm', 'C♯m', 'Dm', 'E♭m', 'Em', 'Fm', 'F♯m', 'Gm', 'G♯m', 'Am', 'B♭m', 'Bm'], MAJ_ = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+const keyName = k => k.endsWith('m') ? k.slice(0, -1) + ' マイナー' : k + ' メジャー';
+const keyRoot = k => NOTE_PC[k.replace('m', '')], keyMinor = k => k.endsWith('m');
+const scaleOf = k => k === 'none' ? new Set([...Array(12).keys()]) : new Set((keyMinor(k) ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map(i => (keyRoot(k) + i) % 12));
+const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'], FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+const useSharp = k => ['Em', 'Bm', 'F♯m', 'C♯m', 'G♯m', 'G', 'D', 'A', 'E', 'B'].includes(k);
+// そのキーでふつうに使うコード（seven＝4つ重ね）
+function diatonic(k, seven) {
+  const N = useSharp(k) ? SHARP : FLAT, R0 = keyRoot(k);
+  const t = keyMinor(k) ? [[0, 'm', 'm7'], [3, '', 'maj7'], [5, 'm', 'm7'], [7, 'm', 'm7'], [8, '', 'maj7'], [10, '', '7'], [7, '', '7']] : [[0, '', 'maj7'], [2, 'm', 'm7'], [4, 'm', 'm7'], [5, '', 'maj7'], [7, '', '7'], [9, 'm', 'm7']];
+  return t.map(([d, a, b]) => N[(R0 + d) % 12] + (seven ? b : a));
+}
+let SCALE = scaleOf('none');
+const CH = new Proxy({
   'Fm':  { pcs: [5, 8, 0],  voice: [53, 56, 60], bass: 41 },
   'E♭':  { pcs: [3, 7, 10], voice: [51, 55, 58], bass: 39 },
   'D♭':  { pcs: [1, 5, 8],  voice: [49, 53, 56], bass: 37 },
   'B♭m': { pcs: [10, 1, 5], voice: [46, 49, 53], bass: 34 },
-};
+}, { get: (t, k) => typeof k !== 'string' ? t[k] : k in t ? t[k] : (t[k] = makeChord(k)) });
 const PROGS = {
   now: { name: '今の曲（Fm→E♭→D♭→B♭m、2小節ずつ）', seq: [['Fm', 2], ['E♭', 2], ['D♭', 2], ['B♭m', 2]] },
   Fm:  { name: 'Fm だけ',  seq: [['Fm', 8]] },
@@ -118,23 +138,39 @@ function pad(out, ms, t, d) {
   return g;
 }
 function fadePad(g, t) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.035, t); g.gain.linearRampToValueAtTime(0, t + 0.08); }
+const SNDS = { piano: 'ピアノ', ep: 'エレピ', pluck: 'プラック', synth: 'シンセ', organ: 'オルガン', str: 'ストリングス', bell: 'ベル' };
 function leadOn(out, m, v, t) {
   t = t ?? ctx.currentTime;
-  const amp = 0.04 + 0.22 * (v / 127);
-  const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + 0.005); g.gain.setTargetAtTime(amp * 0.5, t + 0.01, 0.4);
-  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800 + v * 25;
-  const o1 = ctx.createOscillator(); o1.type = 'triangle'; o1.frequency.value = mtof(m);
-  const o2 = ctx.createOscillator(); o2.frequency.value = mtof(m) * 2;
-  const g2 = ctx.createGain(); g2.gain.value = 0.2;
-  o1.connect(f); o2.connect(g2).connect(f); f.connect(g).connect(out);
-  o1.start(t); o2.start(t);
-  return { g, os: [o1, o2] };
+  const k = P.snd, amp = (0.04 + 0.22 * (v / 127)) * ({ synth: 0.55, str: 0.6, organ: 0.6, pluck: 0.9 }[k] || 1), f0 = mtof(m);
+  const g = ctx.createGain(), f = ctx.createBiquadFilter(), os = []; f.type = 'lowpass'; f.frequency.value = 1800 + v * 25; f.connect(g).connect(out);
+  const osc = (type, ratio, vol, det = 0, decay = 0) => { const o = ctx.createOscillator(), a = ctx.createGain(); o.type = type; o.frequency.value = f0 * ratio; o.detune.value = det; a.gain.setValueAtTime(vol, t); if (decay) a.gain.setTargetAtTime(vol * 0.02, t, decay); o.connect(a).connect(f); o.start(t); os.push(o); return o; };
+  let at = 0.005, sus = 0.5, tc = 0.4, rel = 0.06; const len = Math.pow(2, (60 - m) / 24);
+  if (k === 'ep') { const o = osc('sine', 1, 1); const md = ctx.createOscillator(), mg = ctx.createGain(); md.frequency.value = f0; mg.gain.setValueAtTime(f0 * (0.5 + v / 90), t); mg.gain.setTargetAtTime(f0 * 0.15, t, 0.25); md.connect(mg).connect(o.frequency); md.start(t); os.push(md); osc('sine', 7, 0.10, 0, 0.05); sus = 0.18; tc = 0.9 * len; rel = 0.1; f.frequency.value = 3500; }
+  else if (k === 'pluck') { osc('sawtooth', 1, 0.6, -5); osc('sawtooth', 1, 0.6, 6); f.Q.value = 3; f.frequency.setValueAtTime(900 + v * 45, t); f.frequency.exponentialRampToValueAtTime(420, t + 0.28); sus = 0.02; tc = 0.16; rel = 0.12; }
+  else if (k === 'synth') { osc('sawtooth', 1, 0.6, -8); osc('sawtooth', 1, 0.6, 8); osc('square', 0.5, 0.2); sus = 0.8; tc = 0.3; f.frequency.value = 1500 + v * 22; }
+  else if (k === 'organ') { osc('sine', 1, 0.8); osc('sine', 2, 0.5); osc('sine', 3, 0.28); osc('sine', 4, 0.16); osc('sine', 0.5, 0.35); sus = 1; f.frequency.value = 6000; rel = 0.03; }
+  else if (k === 'str') { for (const d of [-14, -4, 5, 13]) osc('sawtooth', 1, 0.32, d); f.frequency.value = 1300 + v * 12; at = 0.09; sus = 0.9; tc = 0.5; rel = 0.22; }
+  else if (k === 'bell') { osc('sine', 1, 0.9, 0, 1.4); osc('sine', 2.76, 0.35, 0, 0.6); osc('sine', 5.4, 0.16, 0, 0.25); sus = 0.1; tc = 1.2; rel = 0.35; f.frequency.value = 9000; }
+  else { osc('triangle', 1, 0.9); osc('sine', 2, 0.32, 1, 0.7 * len); osc('sine', 3, 0.18, 2, 0.45 * len); osc('sine', 4, 0.10, 3, 0.3 * len); osc('sine', 6, 0.05, 5, 0.12); f.frequency.value = 1500 + v * 40; sus = 0.12; tc = 0.8 * len; rel = 0.09; }
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + at); g.gain.setTargetAtTime(amp * sus, t + at + 0.005, tc);
+  return { g, os, rel };
 }
 function leadOff(h, t) {
   t = t ?? ctx.currentTime;
   if (h.g.gain.cancelAndHoldAtTime) h.g.gain.cancelAndHoldAtTime(t); else h.g.gain.cancelScheduledValues(t);
-  h.g.gain.setTargetAtTime(0, t, 0.06);
-  for (const o of h.os) o.stop(t + 0.5);
+  h.g.gain.setTargetAtTime(0, t, h.rel || 0.06);
+  for (const o of h.os) o.stop(t + 0.4 + (h.rel || 0.06) * 6);
+}
+// ---- 後ろのビート
+const BEATS = { none: 'なし', click: 'カチカチだけ', four: '4つ打ち', house: 'ハウス', garage: 'ガラージ', brk: 'ブレイク', half: 'ゆったり' };
+function playBeat(b, beat, t) {
+  const i = ((Math.round(beat) % 4) + 4) % 4, S = SPB, o = T.bus;
+  if (b === 'none') return; if (b === 'click') { click(o, t, i === 0); return; }
+  if (b === 'four') { kick(o, t); hat(o, t + S / 2); }
+  else if (b === 'garage') { if (i === 0) kick(o, t); if (i === 2) kick(o, t + S * 0.5); if (i % 2) clap(o, t); hat(o, t + S * 0.5); hat(o, t + S * 0.83); }
+  else if (b === 'brk') { if (i === 0) { kick(o, t); } if (i === 1) kick(o, t + S * 0.5); if (i === 2) kick(o, t + S * 0.25); if (i % 2) clap(o, t); hat(o, t); hat(o, t + S / 2); }
+  else if (b === 'half') { if (i === 0) kick(o, t); if (i === 1) kick(o, t + S * 0.5); if (i === 2) clap(o, t); hat(o, t); hat(o, t + S / 2); }
+  else { kick(o, t); hat(o, t + S / 2); if (i % 2) clap(o, t); }
 }
 
 // ================= 進行（再生と録り） =================
@@ -145,22 +181,27 @@ function chordAt(tl, beat) {
   for (let i = tl.chords.length - 1; i >= 0; i--) { const c = tl.chords[i]; if (b >= c.start && b < c.start + c.len) return { ...c, idx: i, pos: b }; }
   return null;
 }
-const ORDER = ['Fm', 'E♭', 'D♭', 'B♭m'];
-let P = (() => { try { const v = JSON.parse(localStorage.getItem('chordPlan')); if (v && v.sel && v.sel.length && v.n) return v; } catch (e) { } return { sel: [...ORDER], n: 2 }; })();
+const SONG4 = ['Fm', 'E♭', 'D♭', 'B♭m'];   // 今の曲
+// 設定：mode none＝コードなし（メロディーから考える。既定）／on＝コードをつける
+let P = Object.assign({ mode: 'none', seq: [...SONG4], n: 2, key: 'Fm', seven: false, beat: 'house', mark: 'none', snd: 'piano' }, (() => { try { return JSON.parse(localStorage.getItem('plan2')) || {}; } catch (e) { return {}; } })());
+SCALE = scaleOf(P.mode === 'on' ? P.key : P.mark);
 function planBar(beat) {
-  const tl = T.tl, S = T.plan; let start = false;
+  const tl = T.tl, S = T.plan; let start = false; const last = tl.chords[tl.chords.length - 1];
+  if (P.mode !== 'on' || !P.seq.length) {          // コードなし：8小節ごとに区切りの印だけ
+    if (S.cur && last && last.start + last.len > beat) last.len = beat - last.start;
+    S.cur = null; if (beat % 32 === 0) tl.cycleStarts.add(beat); S.changed = false; return;
+  }
   if (!S.cur) { S.idx = 0; S.barIn = 0; start = true; }
   else {
     if (S.changed) {
-      const i = P.sel.indexOf(S.cur);
-      if (i >= 0) { S.idx = i; const last = tl.chords[tl.chords.length - 1]; if (P.n * 4 > last.len) S.repad = true; last.len = P.n * 4; }   // 今のコードが残っていれば続ける（長さだけ新しく）
-      else { const k = ORDER.indexOf(S.cur); const nx = P.sel.find(c => ORDER.indexOf(c) > k) || P.sel[0]; S.idx = P.sel.indexOf(nx) - 1; S.barIn = P.n; }   // 外れたら曲の順で次の選んだコードへ
+      const i = P.seq[S.idx] === S.cur ? S.idx : P.seq.indexOf(S.cur);
+      if (i >= 0) { S.idx = i; if (P.n * 4 > last.len) S.repad = true; last.len = P.n * 4; }   // 今のコードが残っていれば続ける（長さだけ新しく）
+      else { S.idx = -1; S.barIn = P.n; }   // 外れたら、次の小節から並びの頭へ
     }
-    if (++S.barIn >= P.n) { S.barIn = 0; S.idx = (S.idx + 1) % P.sel.length; start = true; S.repad = false; }
+    if (++S.barIn >= P.n) { S.barIn = 0; S.idx = (S.idx + 1) % P.seq.length; start = true; S.repad = false; }
   }
-  S.changed = false; S.cur = P.sel[S.idx];
+  S.changed = false; S.cur = P.seq[S.idx];
   if (start) {
-    const last = tl.chords[tl.chords.length - 1];
     if (last && last.start + last.len > beat) last.len = beat - last.start;
     tl.chords.push({ chord: S.cur, start: beat, len: P.n * 4 });
     if (S.idx === 0) tl.cycleStarts.add(beat);
@@ -170,9 +211,9 @@ function scheduleBeat(beat, t) {
   if (beat < 0) { click(T.bus, t, beat === -4); return; }
   if (!T.tl.backing) return;
   if (T.tl.live && beat % 4 === 0) planBar(beat);
-  const c = chordAt(T.tl, beat); if (!c) return;
-  kick(T.bus, t); hat(T.bus, t + SPB / 2);
-  if (Math.round(beat) % 2 === 1) clap(T.bus, t);   // 2拍目と4拍目に手拍子
+  playBeat(T.tl.live ? P.beat : (T.tl.beat || 'house'), beat, t);
+  const c = chordAt(T.tl, beat);
+  if (!c || !CH[c.chord]) { if (T.padG) { fadePad(T.padG, t); T.padG = null; } return; }
   bass(T.bus, CH[c.chord].bass, t + SPB / 2, SPB * 0.42);
   const repad = T.plan && T.plan.repad && beat % 4 === 0;
   if (Math.abs(c.pos - c.start) < 1e-6 || repad) {
@@ -252,7 +293,7 @@ const mmss = sec => `${Math.floor(sec / 60)}:${pad2(Math.floor(sec % 60))}`;
 function expandProg(prog, bars) { const out = []; let b = 0; while (b < bars) for (const c of prog) { if (b >= bars) break; const n = Math.min(c.bars, bars - b); out.push({ chord: c.chord, bars: n }); b += n; } return out; }
 
 function startRec() {
-  setTempo($('#bpm').value);
+  setTempo(bpmVal());
   R.open.clear();
   const tl = { chords: [], notes: [], total: null, loop: null, backing: true, live: true, cycleStarts: new Set() };
   T.plan = { cur: null, idx: 0, barIn: 0, changed: false, repad: false };
@@ -276,12 +317,13 @@ function progFrom(tl, a, len) {
   return out;
 }
 function progLabel(prog) { const seq = []; for (const c of prog) if (seq[seq.length - 1] !== c.chord) seq.push(c.chord); const u = [...new Set(seq)]; return u.length === 1 ? u[0] + ' だけ' : seq.slice(0, 4).join('→') + (seq.length > 4 ? '…' : ''); }
+const nowKey = () => P.mode === 'on' ? P.key : P.mark === 'none' ? null : P.mark;
 function takeObj(tk, now) {
   const notes = takeNotes(tk, now);
   const bars = Math.max(1, Math.ceil(Math.max(now, ...notes.map(n => n.s + n.d)) / 4));
   tk.rev = (tk.rev || 0) + 1;
-  return { id: tk.id, created: tk.created, source: 'まるごと', title: '録音 ' + mmss(bars * 4 * 60 / tk.bpm), bpm: tk.bpm, key: 'Fm',
-    prog: tk.tl.live ? progFrom(tk.tl, 0, bars * 4) : expandProg(tk.tl.prog, bars), progName: tk.tl.live ? progLabel(progFrom(tk.tl, 0, bars * 4)) : tk.tl.progName, bars, notes, rev: tk.rev };
+  return { id: tk.id, created: tk.created, source: 'まるごと', title: '録音 ' + mmss(bars * 4 * 60 / tk.bpm), bpm: tk.bpm, key: nowKey(),
+    ...(() => { const pr = progFrom(tk.tl, 0, bars * 4), full = pr.reduce((a, c) => a + c.bars, 0) === bars; return { prog: full ? pr : null, progName: full ? progLabel(pr) : 'コードなし' }; })(), beat: P.beat, bars, notes, rev: tk.rev };
 }
 function saveTake(tk, now) {
   if (!tk || !tk.notes.length) return;
@@ -324,7 +366,7 @@ function scoreTake(notes, tl, endBeat) {
     const w = notesIn(ns, a); if (w.length < 4) continue;
     const coverage = new Set(w.map(n => Math.min(3, Math.floor(Math.max(0, n.s - a) / 8)))).size / 4;
     let hs = 0, hw = 0;
-    for (const n of w) { const c = chordAt(tl, Math.max(0, n.s)); const wt = Math.min(2, n.d) + 0.1; hs += wt * (c && CH[c.chord].pcs.includes(pc(n.p)) ? 1 : SCALE.has(pc(n.p)) ? 0.7 : 0); hw += wt; }
+    for (const n of w) { const c = chordAt(tl, Math.max(0, n.s)); const wt = Math.min(2, n.d) + 0.1; hs += wt * (!c || !CH[c.chord] ? 1 : CH[c.chord].pcs.includes(pc(n.p)) ? 1 : SCALE.has(pc(n.p)) ? 0.7 : 0); hw += wt; }
     const harmony = hs / hw;
     const so = [...w].sort((x, y) => x.s - y.s); let bad = 0;
     so.forEach((n, i) => { if ((n.d < 0.08 && n.v < 45) || (i >= 2 && n.s - so[i - 2].s < 0.06)) bad++; });
@@ -354,7 +396,8 @@ function cutPhrase(tk, notes, a) {
   const ns = notesIn(notes, a).map(n => { const s = Math.max(0, n.s - a); return { p: n.p, v: n.v, s: +s.toFixed(4), d: +Math.min(n.d, WIN - s).toFixed(4) }; }).filter(n => n.d > 0.01);
   const prog = [];
   for (let b = 0; b < WIN; b += 4) { const cc = chordAt(tk.tl, a + b); if (!cc) break; const c = cc.chord; const l = prog[prog.length - 1]; if (l && l.chord === c) l.bars++; else prog.push({ chord: c, bars: 1 }); }
-  return { source: '鍵盤', bpm: tk.bpm, key: 'Fm', prog, progName: prog.map(c => c.chord).join('→'), bars: WIN / 4, notes: ns, take: tk.id, from: a };
+  const full = prog.reduce((x, c) => x + c.bars, 0) === WIN / 4;
+  return { source: '鍵盤', bpm: tk.bpm, key: nowKey(), prog: full ? prog : null, progName: full ? prog.map(c => c.chord).join('→') : 'コードなし', beat: P.beat, bars: WIN / 4, notes: ns, take: tk.id, from: a };
 }
 let F = null;   // いま見せている「見つけた所」
 function findGood(tk, now) {
@@ -382,7 +425,7 @@ function showFound() {
   const sec = b => mmss(b * 60 / F.tk.bpm);
   const h = document.createElement('div'); h.className = 'fh';
   h.textContent = `止める前の良かった所：録音の ${sec(F.a)}〜${sec(F.a + WIN)}（8小節）` + (F.cands.length > 1 ? `　候補 ${F.ci + 1} / ${F.cands.length}` : '');
-  const c = card(F.ph, { onTrash: () => { box.hidden = true; F = null; } });
+  const c = card(F.ph, { harm: !F.ph.prog, onTrash: () => { box.hidden = true; F = null; } });
   const row = document.createElement('div'); row.className = 'row';
   const mk = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; row.appendChild(b); };
   mk('◀ 2小節前から', () => { if (F.a >= 8) { F.a -= 8; saveFound(); } });
@@ -430,7 +473,7 @@ function fit(cv) {
 }
 const isBlack = p => [1, 3, 6, 8, 10].includes(pc(p));
 let octShift = 0;
-function kbRange() { return $('#kb').clientWidth < 620 ? [60 + octShift * 12, 77 + octShift * 12] : [48, 84]; }
+function kbRange() { const o = octShift * 12; return $('#kb').clientWidth < 620 ? [60 + o, 77 + o] : [48 + o, 84 + o]; }
 // 画面の鍵盤を指・マウスで弾く（何本でも同時に。すべらせると次の音へ移る）
 function keyAt(x, y) {
   const cv = $('#kb'), w = cv.clientWidth, h = cv.clientHeight, [lo, hi] = kbRange(), whites = []; for (let p = lo; p <= hi; p++) if (!isBlack(p)) whites.push(p);
@@ -450,7 +493,7 @@ function initTouch() {
 function drawKeyboard(chord) {
   const [g, w, h] = fit($('#kb')); g.clearRect(0, 0, w, h);
   const [lo, hi] = kbRange(), whites = []; for (let p = lo; p <= hi; p++) if (!isBlack(p)) whites.push(p);
-  const ww = w / whites.length, cp = chord ? CH[chord].pcs : [];
+  const ww = w / whites.length, cp = chord && CH[chord] ? CH[chord].pcs : [];
   const kind = p => cp.includes(pc(p)) ? 'chord' : SCALE.has(pc(p)) ? 'scale' : 'out';
   const label = (txt, x, y, col, size) => { g.fillStyle = col; g.font = size + 'px sans-serif'; g.textAlign = 'center'; g.fillText(txt, x, y); };
   whites.forEach((p, i) => {
@@ -488,48 +531,58 @@ function drawRoll(cv, tl, opt = {}) {
   for (let b = 0; b <= total; b += 4) { g.beginPath(); g.moveTo(X(b), 0); g.lineTo(X(b), h); g.stroke(); }
   for (const n of tl.notes) {
     const c = tl.chords.find(c => n.s >= c.start - 0.01 && n.s < c.start + c.len);
-    g.fillStyle = c && CH[c.chord].pcs.includes(pc(n.p)) ? '#f0c25a' : SCALE.has(pc(n.p)) ? '#d9d2c0' : '#e0644f';
+    g.fillStyle = !c || !CH[c.chord] || CH[c.chord].pcs.includes(pc(n.p)) ? '#f0c25a' : (opt.scale || SCALE).has(pc(n.p)) ? '#d9d2c0' : '#e0644f';
     g.fillRect(X(Math.max(0, n.s)), Y(n.p), Math.max(2, X(n.d) - 1), Math.max(2, rowH - 1));
   }
   if (opt.playhead != null && opt.playhead >= 0) { g.fillStyle = '#ffffff'; g.fillRect(X(opt.playhead), 0, 1.5, h); }
 }
 
 // ================= 画面の更新 =================
-function previewChords() { const out = []; for (let b = 0, i = 0; b < 32; b += P.n * 4, i++) out.push({ chord: P.sel[i % P.sel.length], start: b, len: Math.min(P.n * 4, 32 - b) }); return out; }
-// コードの選び方（ボタン）：全部ついている時に1つ押すとそれだけ。あとは押すたびに足す／外す。録音は止めず、次の小節から効く
-function setPlan(sel, n) {
-  P = { sel: ORDER.filter(c => sel.includes(c)), n }; localStorage.setItem('chordPlan', JSON.stringify(P));
-  document.querySelectorAll('.cb').forEach(b => b.classList.toggle('on', P.sel.includes(b.dataset.c)));
+function previewChords() { if (P.mode !== 'on' || !P.seq.length) return []; const out = []; for (let b = 0, i = 0; b < 32; b += P.n * 4, i++) out.push({ chord: P.seq[i % P.seq.length], start: b, len: Math.min(P.n * 4, 32 - b) }); return out; }
+// 設定を変える：録音は止めず、コードは次の小節から・ビートは次の拍から効く
+function setPlan(ch, say) {
+  const chordy = ['mode', 'seq', 'n'].some(k => k in ch); Object.assign(P, ch); localStorage.setItem('plan2', JSON.stringify(P));
+  SCALE = scaleOf(P.mode === 'on' ? P.key : P.mark);
+  $('#play').classList.toggle('nochord', P.mode !== 'on');
+  document.querySelectorAll('.md').forEach(b => b.classList.toggle('on', b.dataset.m === P.mode));
+  document.querySelectorAll('.bt').forEach(b => b.classList.toggle('on', b.dataset.b === P.beat));
   document.querySelectorAll('.nb').forEach(b => b.classList.toggle('on', +b.dataset.n === P.n));
+  $('#snd').value = P.snd; $('#mark').value = P.mark; $('#ckey').value = P.key; $('#seven').checked = P.seven;
+  const pal = $('#pal'); pal.innerHTML = ''; for (const c of diatonic(P.key, P.seven)) { const b = document.createElement('button'); b.className = 'cb'; b.textContent = c; b.onclick = () => addChord(c); pal.appendChild(b); }
+  const box = $('#seq'); box.innerHTML = ''; P.seq.forEach((c, i) => { const b = document.createElement('button'); b.className = 'cb on'; b.textContent = c + ' ✕'; b.onclick = () => setPlan({ seq: P.seq.filter((x, j) => j !== i) }, true); box.appendChild(b); }); if (!P.seq.length) box.innerHTML = '<span class="hint2">上のコードを押すと、押した順に並びます</span>';
   frame.cleared = false;
-  if (T.on && T.mode === 'rec' && T.plan) { T.plan.changed = true; toast(`次の小節から：${P.sel.length === 1 ? P.sel[0] + ' だけ' : P.sel.join('→')}（${P.n}小節ずつ）`); }
+  if (chordy && T.on && T.mode === 'rec' && T.plan) { T.plan.changed = true; if (say) toast(P.mode !== 'on' ? '次の小節から：コードなし' : P.seq.length ? `次の小節から：${P.seq.join('→')}（${P.n}小節ずつ）` : 'コードが空です'); }
 }
+function addChord(c) { if (P.seq.length >= 16) return toast('16個までです'); setPlan({ seq: [...P.seq, c] }, true); if (!(T.on && T.mode === 'rec')) { audio(); if (ctx.state !== 'running') ctx.resume(); const g = ctx.createGain(); g.connect(busB); pad(g, CH[c].voice, ctx.currentTime + 0.02, 0.9); setTimeout(() => g.disconnect(), 1500); } }
 let curTab = 'play';
 function frame() {
   requestAnimationFrame(frame);
   if (curTab === 'play') {
-    let chord, next = '', nin = '', bar = '–', cur = null;
-    const rec = T.on && T.mode === 'rec';
+    let chord = null, next = '', nin = '', bar = '–', cur = null;
+    const rec = T.on && T.mode === 'rec', on = P.mode === 'on' && P.seq.length > 0;
     if (rec) {
-      const b = heardBeat();
-      const c = b >= 0 ? chordAt(T.tl, b) : null;
-      if (!c) { $('#cName').textContent = b < 0 ? ['いち', 'に', 'さん', 'し'][Math.max(0, Math.min(3, Math.floor(b + 4)))] : P.sel[0]; chord = (T.plan && T.plan.cur) || P.sel[0]; }
+      const b = heardBeat(), c = b >= 0 ? chordAt(T.tl, b) : null;
+      if (b < 0) { $('#cName').textContent = $('#free').textContent = ['いち', 'に', 'さん', 'し'][Math.max(0, Math.min(3, Math.floor(b + 4)))]; chord = on ? P.seq[0] : null; }
       else {
-        chord = c.chord; $('#cName').textContent = chord;
-        const i = P.sel.indexOf(chord);
-        if (P.sel.length === 1 && i === 0) { next = chord; nin = 'ずっと同じ'; }
-        else { next = i >= 0 ? P.sel[(i + 1) % P.sel.length] : P.sel[0]; nin = 'あと ' + Math.ceil(c.start + c.len - b) + ' 拍'; }
-        bar = (Math.floor((b - c.start) / 4) + 1) + ' / ' + (c.len / 4);
+        $('#free').textContent = '自由に弾く';
+        if (c) {
+          chord = c.chord; $('#cName').textContent = chord;
+          const i = T.plan && T.plan.idx >= 0 ? T.plan.idx : P.seq.indexOf(chord);
+          if (P.seq.length === 1 && P.seq[0] === chord) { next = chord; nin = 'ずっと同じ'; }
+          else { next = P.seq[(i + 1) % P.seq.length] || ''; nin = 'あと ' + Math.max(0, Math.ceil(c.start + c.len - b)) + ' 拍'; }
+          bar = (Math.floor((b - c.start) / 4) + 1) + ' / ' + (c.len / 4);
+        } else { $('#cName').textContent = on ? P.seq[0] : '–'; bar = (Math.floor(b / 4) % 8 + 1) + ' / 8'; }
         const c0 = Math.floor(b / 32) * 32;
         const chs = T.tl.chords.filter(x => x.start < c0 + 32 && x.start + x.len > c0).map(x => ({ chord: x.chord, start: Math.max(x.start, c0) - c0, len: Math.min(x.start + x.len, c0 + 32) - Math.max(x.start, c0) }));
         const ns = R.take ? notesIn(R.take.notes, c0, 32).map(n => ({ ...n, s: n.s - c0, d: n.d ?? Math.max(0.05, b - n.s) })) : [];
         cur = { tl: { chords: chs, notes: ns, loop: 32 }, ph: b - c0 };
       }
-    } else {
-      chord = P.sel[0]; $('#cName').textContent = chord;
-      next = P.sel.length > 1 ? P.sel[1] : chord; nin = P.sel.length > 1 ? P.n + '小節ごとに替わる' : 'ずっと同じ';
-    }
-    $('#cNotes').textContent = '一番合う音：' + names(chord);
+    } else if (on) {
+      chord = P.seq[0]; $('#cName').textContent = chord;
+      next = P.seq.length > 1 ? P.seq[1] : chord; nin = P.seq.length > 1 ? P.n + '小節ごとに替わる' : 'ずっと同じ';
+    } else { $('#cName').textContent = '–'; }
+    if (!rec) $('#free').textContent = '自由に弾く';
+    $('#cNotes').textContent = chord ? '一番合う音：' + names(chord) : '';
     $('#recT').textContent = rec ? '● 録音中 ' + mmss(Math.max(0, heardBeat()) * SPB) : '';
     $('#nName').textContent = next; $('#nIn').textContent = nin; $('#barN').textContent = bar;
     drawKeyboard(chord);
@@ -550,6 +603,7 @@ async function loadLib() {
   try { const l = await api('/api/list'); if (Array.isArray(l)) { LIB = l; libDirty = false; } } catch (e) { setSaveState(false); }
   const today = localIso().slice(0, 10);
   todayN = LIB.filter(p => p.source === '鍵盤' && (p.created || '').slice(0, 10) === today).length;
+  { const sel = $('#fChord'), v = sel.value, cs = [...new Set(LIB.flatMap(p => (p.prog || []).map(c => c.chord)))].sort(); sel.innerHTML = '<option value="">ぜんぶ</option><option>コードなし</option>' + cs.map(c => `<option>${c}</option>`).join(''); sel.value = [...sel.options].some(o => o.value === v) ? v : ''; }
   $('#saved').textContent = todayN; $('#libN').textContent = LIB.length ? `(${LIB.length})` : '';
   renderLib(); renderSong();
 }
@@ -557,16 +611,16 @@ function tlOf(ph, seg, backing) {
   if (ph.prog && seg != null) {
     const c = progToChords(ph.prog)[seg];
     const notes = ph.notes.filter(n => n.s >= c.start - 0.01 && n.s < c.start + c.len).map(n => ({ ...n, s: n.s - c.start, d: Math.min(n.d, c.start + c.len - n.s) }));
-    return { chords: [{ chord: c.chord, start: 0, len: c.len }], notes, total: c.len, backing };
+    return { chords: [{ chord: c.chord, start: 0, len: c.len }], notes, total: c.len, backing, beat: ph.beat };
   }
   const total = (ph.bars || 8) * 4;
-  return { chords: ph.prog ? progToChords(ph.prog) : [], notes: ph.notes, total, backing };
+  return { chords: ph.prog ? progToChords(ph.prog) : [], notes: ph.notes, total, backing, beat: ph.beat };
 }
 function when(ph) { const d = new Date(ph.recorded || ph.created); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
 function renderLib() {
   const fs = $('#fStar').value, src = $('#fSrc').value, ch = $('#fChord').value;
   const list = LIB.filter(p => (!fs || p.star) && (!src || p.source === src) &&
-    (!ch || (p.prog && progToChords(p.prog).some(c => c.chord === ch && p.notes.some(n => n.s >= c.start - 0.01 && n.s < c.start + c.len)))));
+    (!ch || (ch === 'コードなし' && !p.prog) || (p.prog && progToChords(p.prog).some(c => c.chord === ch && p.notes.some(n => n.s >= c.start - 0.01 && n.s < c.start + c.len)))));
   const box = $('#cards'); box.innerHTML = '';
   if (!list.length) box.innerHTML = '<div class="hint">まだありません。「弾く」で伴奏を流して弾くと、ここに貯まります。</div>';
   list.slice(0, shown).forEach(ph => box.appendChild(card(ph)));
@@ -583,7 +637,8 @@ function card(ph, opts = {}) {
   el.append(head, cv, row);
   let sel = null;
   const full = tlOf(ph, null, true);
-  el._draw = b => drawRoll(cv, full, { sel, playhead: b != null ? (T.card === el && T._seg != null ? b + full.chords[T._seg].start : b) : null });
+  const sc_ = ph.key ? scaleOf(ph.key) : null;
+  el._draw = b => drawRoll(cv, full, { sel, scale: sc_, playhead: b != null ? (T.card === el && T._seg != null ? b + full.chords[T._seg].start : b) : null });
   requestAnimationFrame(() => el._draw(null));
   cv.onclick = e => {
     if (!ph.prog) return;
@@ -594,12 +649,13 @@ function card(ph, opts = {}) {
   };
   const btn = (t, f, cls) => { const b = document.createElement('button'); b.textContent = t; if (cls) b.className = cls; b.onclick = f; row.appendChild(b); return b; };
   const play = backing => { if (T.on && T.card === el) { stopAll(); return; } T.song = false; T._seg = sel; stopAll(); setTempo(ph.bpm || 125); startTransport(tlOf(ph, sel, backing), 'play', false, el); };
-  if (ph.prog) btn('▶ 伴奏つき', () => play(true));
+  btn(ph.prog ? '▶ コードつき' : '▶ ビートつき', () => play(true));
   btn('▶ メロディーだけ', () => play(false));
   if (ph.audio) {
     const au = new Audio('/' + ph.audio);
     btn('▶ 元の鼻歌', () => { if (au.paused) { au.currentTime = 0; au.play(); } else au.pause(); });
   }
+  if (ph.source !== 'まるごと' && ph.notes.length > 2) btn(ph.prog ? 'コードを変える' : 'コードを付ける', () => { if (hb.hidden) { showHarm(); hb.hidden = false; } else hb.hidden = true; }, 'hm');
   const star = btn(ph.star ? '★' : '☆', async () => { ph.star = !ph.star; star.textContent = ph.star ? '★' : '☆'; star.classList.toggle('on', ph.star); await api('/api/update', { id: ph.id, star: ph.star }); }, 'star' + (ph.star ? ' on' : ''));
   const addBtn = btn('＋曲へ', () => { SONG.items.push({ id: ph.id, seg: sel }); saveSong(); toast('曲に足しました（' + SONG.items.length + ' 個目）'); });
   btn('MIDI', () => api('/api/reveal', { id: ph.id }));
@@ -611,7 +667,49 @@ function card(ph, opts = {}) {
   const memo = document.createElement('input'); memo.type = 'text'; memo.placeholder = 'メモ'; memo.value = ph.memo || '';
   memo.onchange = () => { ph.memo = memo.value; api('/api/update', { id: ph.id, memo: ph.memo }); };
   row.appendChild(memo);
+  // 弾いたメロディーに合うコードを3案
+  const hb = document.createElement('div'); hb.className = 'harm'; hb.hidden = true; el.appendChild(hb); let hn = 0;
+  function showHarm() {
+    const r = harmonize(ph.notes, ph.bars || 8, hn || undefined, ph.key); hb.innerHTML = ''; hn = r.n;
+    const h = document.createElement('div'); h.className = 'fh'; h.textContent = `このメロディーに合うコード（${keyName(r.key)} に聞こえます）`; hb.appendChild(h);
+    for (const o of r.opts) {
+      const d = document.createElement('div'); d.className = 'hr'; const nm = document.createElement('b'); nm.textContent = o.label; const cs = document.createElement('span'); cs.className = 'hc'; cs.textContent = o.prog.map(c => c.chord).join(' → '); d.append(nm, cs);
+      const mk = (t, f, c) => { const b = document.createElement('button'); b.textContent = t; if (c) b.className = c; b.onclick = f; d.appendChild(b); return b; };
+      mk('▶ 聴く', () => { const same = T.on && T.card === el && T._h === o; stopAll(); T._h = null; if (same) return; T.song = false; T._seg = null; setTempo(ph.bpm || 125); startTransport(tlOf({ ...ph, prog: o.prog }, null, true), 'play', false, el); T._h = o; });
+      mk('これにする', () => { stopAll(); ph.prog = o.prog; ph.progName = o.prog.map(c => c.chord).join('→'); ph.key = r.key; ph.rev = (ph.rev || 0) + 1; push(ph); const c = card(ph, { ...opts, harm: false }); el.replaceWith(c); toast('コードを付けて保存しました'); }, 'cb');
+      hb.appendChild(d);
+    }
+    const d = document.createElement('div'); d.className = 'hr'; d.append('コードの長さ ');
+    for (const [n, t] of [[1, '1小節'], [2, '2小節'], [4, '4小節']]) { const b = document.createElement('button'); b.textContent = t; b.className = 'nb' + (n === hn ? ' on' : ''); b.onclick = () => { stopAll(); hn = n; showHarm(); }; d.appendChild(b); } hb.appendChild(d);
+  }
+  if (opts.harm) { showHarm(); hb.hidden = false; }
   return el;
+}
+// ================= メロディーからコードを考える =================
+const KS = { M: [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], m: [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17] };
+function guessKey(ns) {          // 鳴っている長さから、いちばん近いキー
+  const h = Array(12).fill(0); for (const n of ns) h[pc(n.p)] += Math.min(n.d, 3) + 0.15;
+  const mean = a => a.reduce((x, y) => x + y, 0) / 12, cor = (a, b) => { const ma = mean(a), mb = mean(b); let u = 0, v = 0, w = 0; for (let i = 0; i < 12; i++) { u += (a[i] - ma) * (b[i] - mb); v += (a[i] - ma) ** 2; w += (b[i] - mb) ** 2; } return u / Math.sqrt(v * w + 1e-9); };
+  let best = ['Am', -9]; for (let k = 0; k < 12; k++) for (const [t, nm] of [['m', MIN_[k]], ['M', MAJ_[k]]]) { const c = cor(h, KS[t].map((x, i) => KS[t][(i - k + 12) % 12])); if (c > best[1] + (t === 'M' ? 0.02 : 0)) best = [nm, c]; } return best[0];
+}
+function harmonize(ns, bars, n, key) {
+  key = key && key !== 'none' ? key : guessKey(ns); n = n || (bars >= 8 ? 2 : 1); const segs = Math.max(1, Math.ceil(bars / n)), len = n * 4, mi = keyMinor(key), N = useSharp(key) ? SHARP : FLAT, R0 = keyRoot(key);
+  // 平行の長調／短調に置きかえた度数（短調の主音＝0）で考える
+  const base = mi ? R0 : (R0 + 9) % 12, C = { i: [0, 'm', 'm7'], III: [3, '', 'maj7'], iv: [5, 'm', 'm7'], v: [7, 'm', 'm7'], VI: [8, '', 'maj7'], VII: [10, '', ''], V: [7, '', '7'] };
+  const styles = [
+    { label: '暗い・まっすぐ', sv: 0, w: { i: .30, VI: .14, iv: .12, VII: .12, v: .05, III: 0, V: -.05 }, first: { i: .45 } },
+    { label: '切ない・おしゃれ', sv: 1, w: { VI: .30, iv: .22, v: .12, III: .10, i: .05, VII: -.05, V: -.05 }, first: { VI: .45, iv: .30 } },
+    { label: '明るい・開ける', sv: 0, w: { III: .34, VII: .24, VI: .16, iv: .04, i: -.02, v: -.05, V: -.3 }, first: { III: .45, VI: .25 } }];
+  const segNotes = [...Array(segs)].map((_, k) => ns.filter(x => x.s + x.d > k * len + .05 && x.s < (k + 1) * len - .05).map(x => { const a = Math.max(x.s, k * len), b = Math.min(x.s + x.d, (k + 1) * len); return { q: pc(x.p), w: Math.min(b - a, 2.5) * (Math.abs(a / 2 - Math.round(a / 2)) < .12 ? 1.5 : 1) * (a - k * len < .3 ? 1.4 : 1) }; }));
+  const names_ = Object.keys(C), chordOf = (d, sv) => N[(base + C[d][0]) % 12] + C[d][1 + sv], used = [];
+  const opts = styles.map(st => {
+    const fit = segNotes.map(sn => names_.map(d => { const q = CH[chordOf(d, st.sv)].pcs, tot = sn.reduce((a, x) => a + x.w, 0); if (!tot) return 0; let v = 0; for (const x of sn) v += x.w * (q.includes(x.q) ? 1 : q.some(p => (p + 1) % 12 === x.q) ? -.55 : .15); return 1.6 * v / tot; }));
+    let sc = names_.map((d, j) => fit[0][j] + st.w[d] + (st.first[d] || 0)), bk = [];
+    for (let k = 1; k < segs; k++) { const nx = [], b = []; names_.forEach((d, j) => { let m = [-9e9, 0]; names_.forEach((e, i) => { const mv = (C[d][0] - C[e][0] + 12) % 12; const v = sc[i] + (d === e ? -.55 : [5, 7].includes(mv) ? .10 : [2, 10, 8, 4].includes(mv) ? .06 : 0) - (k > 1 && bk[k - 2] && names_[bk[k - 2][i]] === d ? .12 : 0); if (v > m[0]) m = [v, i]; }); nx[j] = m[0] + fit[k][j] + st.w[d] - (used.some(u => u[k] === d) ? .10 : 0) + (k === segs - 1 && ['VII', 'v', 'iv'].includes(d) ? .08 : 0); b[j] = m[1]; }); sc = nx; bk.push(b); }
+    let j = sc.indexOf(Math.max(...sc)); const path = [names_[j]]; for (let k = bk.length - 1; k >= 0; k--) { j = bk[k][j]; path.unshift(names_[j]); } used.push(path);
+    const prog = []; let left = bars; for (const d of path) { const b = Math.min(n, left); left -= b; if (b > 0) prog.push({ chord: chordOf(d, st.sv), bars: b }); } return { label: st.label, prog };
+  });
+  return { key, n, opts };
 }
 async function humScan(quiet) {
   const r = await api('/api/hum/scan', {});
@@ -661,18 +759,19 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = async () => {
   if (curTab === 'lib') { if (libDirty) await loadLib(); else renderLib(); if (!humTried) { humTried = true; humScan(true); } }
   if (curTab === 'song') { if (libDirty) await loadLib(); renderSong(); }
 });
-document.querySelectorAll('.cb').forEach(b => b.onclick = () => {
-  const c = b.dataset.c;
-  if (P.sel.length === ORDER.length) return setPlan([c], P.n);
-  if (P.sel.includes(c)) { if (P.sel.length > 1) setPlan(P.sel.filter(x => x !== c), P.n); }
-  else setPlan([...P.sel, c], P.n);
-});
-$('#cAll').onclick = () => setPlan([...ORDER], P.n);
-document.querySelectorAll('.nb').forEach(b => b.onclick = () => setPlan(P.sel, +b.dataset.n));
-setPlan(P.sel, P.n);
-for (const t of TEMPOS) { const o = document.createElement('option'); o.value = t; o.textContent = t + (t === 125 ? '（今の曲）' : ''); $('#bpm').appendChild(o); }
+for (const [k, v] of Object.entries(BEATS)) { const b = document.createElement('button'); b.className = 'bt'; b.dataset.b = k; b.textContent = v; b.onclick = () => setPlan({ beat: k }); $('#beats').appendChild(b); }
+for (const [k, v] of Object.entries(SNDS)) $('#snd').add(new Option(v, k)); $('#snd').onchange = () => { setPlan({ snd: $('#snd').value }); $('#snd').blur(); };
+$('#mark').add(new Option('なし（どの音も自由）', 'none')); for (const k of [...MIN_, ...MAJ_]) { $('#mark').add(new Option(keyName(k), k)); $('#ckey').add(new Option(keyName(k), k)); }
+$('#mark').onchange = () => { setPlan({ mark: $('#mark').value }); $('#mark').blur(); }; $('#ckey').onchange = () => { setPlan({ key: $('#ckey').value }); $('#ckey').blur(); }; $('#seven').onchange = () => setPlan({ seven: $('#seven').checked });
+for (const n of FLAT) $('#fr').add(new Option(n, n)); for (const [k, v] of Object.entries(QNAME)) $('#fq').add(new Option(v, k)); $('#fadd').onclick = () => addChord($('#fr').value + $('#fq').value);
+document.querySelectorAll('.md').forEach(b => b.onclick = () => setPlan({ mode: b.dataset.m }, true));
+document.querySelectorAll('.nb').forEach(b => b.onclick = () => setPlan({ n: +b.dataset.n }, true));
+$('#cSong').onclick = () => setPlan({ key: 'Fm', seven: false, seq: [...SONG4] }, true); $('#cClear').onclick = () => setPlan({ seq: [] }, true);
+setPlan({});
+const bpmVal = () => Math.max(40, Math.min(220, Math.round(+$('#bpm').value) || 125));
 $('#bpm').value = localStorage.getItem('bpm') || '125';
-$('#bpm').onchange = () => { localStorage.setItem('bpm', $('#bpm').value); if (T.on && T.mode === 'rec') { stopAll(false); startRec(); } };
+$('#bpm').onchange = () => { $('#bpm').value = bpmVal(); localStorage.setItem('bpm', $('#bpm').value); $('#bpm').blur(); if (T.on && T.mode === 'rec') { stopAll(false); startRec(); } };
+for (const [id, d] of [['#bpmD', -1], ['#bpmU', 1]]) $(id).onclick = () => { $('#bpm').value = bpmVal() + d; $('#bpm').onchange(); };
 $('#go').onclick = () => { if (T.on && T.mode === 'rec') stopAll(true); else startRec(); };
 $('#vB').oninput = applyVol; $('#vL').oninput = applyVol;
 ['#fStar', '#fSrc', '#fChord'].forEach(s => $(s).onchange = () => { shown = 40; renderLib(); });
@@ -684,7 +783,7 @@ $('#songExport').onclick = async () => { if (!SONG.items.length) return toast('�
 let clearArmed = false;
 $('#songClear').onclick = () => { if (!clearArmed) { clearArmed = true; $('#songClear').textContent = 'もう一度で空にする'; setTimeout(() => { clearArmed = false; $('#songClear').textContent = '空にする'; }, 3000); return; } SONG.items = []; saveSong(); };
 window.addEventListener('keydown', e => { if (e.code === 'Space' && curTab === 'play' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('#go').click(); } });
-window.__test = { noteOn: (p, v = 90) => noteOn(p, v), noteOff: p => noteOff(p),
+window.__test = { harmonize, guessKey, plan: () => P, setPlan, noteOn: (p, v = 90) => noteOn(p, v), noteOff: p => noteOff(p),
   state: () => ({ T: { on: T.on, mode: T.mode }, take: R.take ? R.take.notes.length : null, found: F ? { a: F.a, cands: F.cands } : null }),
   score: (notes, key, end) => { const prog = progOf(key), chords = progToChords(prog); return scoreTake(notes, { chords, loop: chords.reduce((a, c) => a + c.len, 0), prog }, end); } };
 document.addEventListener("pointerdown", () => { audio(); if (ctx.state !== "running") ctx.resume(); });

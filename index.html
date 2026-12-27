@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=fe12dd91">
+<link rel="stylesheet" href="style.css?v=2b020da5">
 </head>
 <body>
 <header>
@@ -30,35 +30,36 @@
 <section id="play" class="tab on">
   <div class="bar">
     <button id="go" class="big">▶ はじめる</button>
-    <label>テンポ <select id="bpm"></select></label>
-    <label>伴奏 <input id="vB" type="range" min="0" max="100" value="60"></label>
-    <label>鍵盤の音 <input id="vL" type="range" min="0" max="100" value="70"></label>
+    <label>テンポ <button id="bpmD" class="sm">−</button><input id="bpm" type="number" min="40" max="220" inputmode="numeric"><button id="bpmU" class="sm">＋</button></label>
+    <label>鍵盤の音 <select id="snd"></select></label>
+    <label>後ろの大きさ <input id="vB" type="range" min="0" max="100" value="60"></label>
+    <label>鍵盤の大きさ <input id="vL" type="range" min="0" max="100" value="70"></label>
     <span id="recT" class="rec"></span>
     <span id="saveSt"></span>
     <span class="saved">今日のメロディー <b id="saved">0</b> 個</span>
   </div>
-  <div class="bar chsel">
-    <span class="lbl2">コード</span>
-    <button class="cb" data-c="Fm">Fm</button><button class="cb" data-c="E♭">E♭</button><button class="cb" data-c="D♭">D♭</button><button class="cb" data-c="B♭m">B♭m</button>
-    <button id="cAll">4つ全部</button>
-    <span class="lbl2">1つのコードを</span>
-    <button class="nb" data-n="1">1小節</button><button class="nb" data-n="2">2小節</button><button class="nb" data-n="4">4小節</button><button class="nb" data-n="8">8小節</button>
-    <span class="hint2">全部ついている時に1つ押すと、それだけ。あとは押すたびに足す／外す。録音は止まらず、次の小節から変わります。</span>
+  <div class="bar chsel"><span class="lbl2">ビート</span><span id="beats" class="grp"></span></div>
+  <div class="bar chsel"><span class="lbl2">コード</span><button class="md" data-m="none">なし（メロディーから考える）</button><button class="md" data-m="on">つける</button>
+    <label class="mk">鍵盤の目印 <select id="mark"></select></label></div>
+  <div id="cbox">
+    <div class="bar chsel"><label>キー <select id="ckey"></select></label><span id="pal" class="grp"></span><label><input id="seven" type="checkbox"> おしゃれな響き（7th）</label></div>
+    <div class="bar chsel"><span class="lbl2">ほかのコード</span><select id="fr"></select><select id="fq"></select><button id="fadd">＋ 足す</button><button id="cSong">今の曲の4つ</button><button id="cClear">空にする</button></div>
+    <div class="bar chsel"><span class="lbl2">並び</span><span id="seq" class="grp"></span><span class="lbl2">1つを</span><button class="nb" data-n="1">1小節</button><button class="nb" data-n="2">2小節</button><button class="nb" data-n="4">4小節</button><button class="nb" data-n="8">8小節</button></div>
   </div>
   <div class="now">
+    <div class="fre"><div class="lbl">メロディーから</div><div id="free">自由に弾く</div></div>
     <div class="cur"><div class="lbl">いまのコード</div><div id="cName">Fm</div><div id="cNotes" class="notes"></div></div>
     <div class="nxt"><div class="lbl">次</div><div id="nName"></div><div id="nIn" class="sub"></div></div>
     <div class="pos"><div class="lbl">小節</div><div id="barN">–</div></div>
   </div>
   <div class="rule">
-    キーは <b>F マイナー</b>。合う音＝<b>ファ・ソ・ラ♭・シ♭・ド・レ♭・ミ♭</b>。
-    覚え方：<b>白鍵はファ・ソ・ドだけ／黒鍵はソ♭（ファ♯）以外の4つ</b>。
-    下の鍵盤の <span class="g">金色</span>＝いまのコードに一番合う音、名前が書いてある鍵盤＝合う音、×＝ぶつかりやすい音。押した鍵盤は水色に光ります。
+    <span class="r0">コードは鳴りません。好きに弾いて、いいのが出たら <b>とめる</b>。その8小節に<b>合うコードを3案</b>出します（暗い／切ない／明るい）。聴いて選ぶだけです。</span>
+    <span class="r1">鍵盤の <span class="g">金色</span>＝いまのコードに一番合う音、名前つき＝合う音、×＝ぶつかりやすい音。コードは押した順に並び、並びの方を押すと外れます。録音は止まらず、次の小節から変わります。</span>
   </div>
   <div class="oct"><button id="octD">◀ 低い音</button><span>画面の鍵盤を指で弾けます</span><button id="octU">高い音 ▶</button></div>
   <canvas id="kb" class="kb"></canvas>
   <canvas id="live" class="roll"></canvas>
-  <div class="hint">「はじめる」から「とめる」まで、弾いた音はぜんぶ録音されます（ライブラリの「まるごと」）。いいのが弾けたら <b>とめる（スペースキー）</b> → 止める前の良かった8小節を自動で抜き出して★を付け、ここに出します。後ろはキック・手拍子・ハット・ベース・コード。</div>
+  <div class="hint">「はじめる」から「とめる」まで、弾いた音はぜんぶ録音されます（ライブラリの「まるごと」）。いいのが弾けたら <b>とめる（スペースキー）</b> → 止める前の良かった8小節を自動で抜き出して★を付け、ここに出します。</div>
   <div id="where" class="hint"></div>
   <div id="found" class="found" hidden></div>
 </section>
@@ -67,7 +68,7 @@
   <div class="bar">
     <label>表示 <select id="fStar"><option value="">ぜんぶ</option><option value="1">★だけ</option></select></label>
     <label>入れ方 <select id="fSrc"><option value="">ぜんぶ</option><option>鍵盤</option><option>まるごと</option><option>鼻歌</option></select></label>
-    <label>コード <select id="fChord"><option value="">ぜんぶ</option><option>Fm</option><option>E♭</option><option>D♭</option><option>B♭m</option></select></label>
+    <label>コード <select id="fChord"><option value="">ぜんぶ</option></select></label>
     <button id="humScan">スマホの鼻歌を取り込む</button>
     <span class="hint2">ボイスメモで名前を「メロ」で始めた録音だけを取り込みます</span>
   </div>
@@ -88,7 +89,7 @@
 </section>
 </main>
 <div id="toast"></div>
-<script src="web.js?v=fe12dd91"></script>
-<script src="app.js?v=fe12dd91"></script>
+<script src="web.js?v=2b020da5"></script>
+<script src="app.js?v=2b020da5"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // ネットに置いた版の保存先：この機器の中（IndexedDB）。Mac の Chrome で開いた時は、Mac のメロディー帳（127.0.0.1:8765）にも同時に入れる。
 // 録音はどこにも公開しない。サーバーは無い。
 (() => {
-  const DB = 'melody-cho', MAC = 'http://127.0.0.1:8765', V = { 'Fm': [53, 56, 60], 'E♭': [51, 55, 58], 'D♭': [49, 53, 56], 'B♭m': [46, 49, 53] };
+  const DB = 'melody-cho', MAC = 'http://127.0.0.1:8765', voice = n => ((CH[n] || {}).voice || []);
   const onMac = /Mac/.test(navigator.platform || '') && !(navigator.maxTouchPoints > 1), st = { mac: null };
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((ok, ng) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => { for (const n of ['phrases', 'trash', 'tomac']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => { dbp = null; ng(r.error); }; }));
@@ -43,7 +43,7 @@
     for (const [name, ch, ns] of parts) { const ev = [[0, 0, nm(name)], [0, 1, [176 | ch, 7, 100]]]; for (const [s, d, p, v] of ns) { const a = Math.max(0, Math.round(s * 480)), b = Math.max(a + 1, Math.round((s + d) * 480)); ev.push([a, 3, [144 | ch, p & 127, Math.max(1, Math.min(127, v | 0))]], [b, 2, [128 | ch, p & 127, 0]]); } tr.push(trk(ev)); }
     return new Uint8Array([...chunk('MThd', [0, 1, 0, tr.length, 1, 224]), ...tr.flat()]);
   }
-  const chords = (prog, off = 0) => { const o = []; let b = off; for (const c of prog || []) { for (const p of V[c.chord] || []) o.push([b, c.bars * 4, p, 70]); b += c.bars * 4; } return o; };
+  const chords = (prog, off = 0) => { const o = []; let b = off; for (const c of prog || []) { for (const p of voice(c.chord)) o.push([b, c.bars * 4, p, 70]); b += c.bars * 4; } return o; };
   const phraseMid = ph => mid(ph.bpm || 125, [['メロディー', 0, ph.notes.map(n => [n.s, n.d, n.p, n.v])], ...(ph.prog ? [['コード（伴奏）', 1, chords(ph.prog)]] : [])]);
   function songMid(items, by, bpm) {
     const mel = [], ch = []; let pos = 0;
