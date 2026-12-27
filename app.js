@@ -209,11 +209,11 @@ function planBar(beat) {
 }
 function scheduleBeat(beat, t) {
   if (beat < 0) { click(T.bus, t, beat === -4); return; }
-  if (T.mode === 'edit') { const b0 = beat % T.tl.loop; for (const n of T.tl.notes) if (n.s >= b0 - 1e-6 && n.s < b0 + 1 - 1e-6) { const ts = t + (n.s - b0) * SPB; leadOff(leadOn(T.lbus, n.p, n.v || 90, ts), ts + Math.max(0.05, n.d * SPB)); } }
-  if (!T.tl.backing && T.mode !== 'edit') return;
+  if (T.mode === 'edit') { edBeat(beat, t); return; }
+  if (!T.tl.backing) return;
   if (T.tl.live && beat % 4 === 0) planBar(beat);
-  if (T.tl.backing) playBeat(T.tl.live ? P.beat : (T.tl.beat || 'house'), beat, t);
-  const c = T.tl.backing ? chordAt(T.tl, beat) : null;
+  playBeat(T.tl.live ? P.beat : (T.tl.beat || 'house'), beat, t);
+  const c = chordAt(T.tl, beat);
   if (!c || !CH[c.chord]) { if (T.padG) { fadePad(T.padG, t); T.padG = null; } return; }
   bass(T.bus, CH[c.chord].bass, t + SPB / 2, SPB * 0.42);
   const repad = T.plan && T.plan.repad && beat % 4 === 0;
@@ -278,11 +278,13 @@ function noteOn(p, v, ts) {
     const n = { p, v, s: ab, d: null };   // s＝録音の頭からの拍
     R.take.notes.push(n); R.open.set(p, n); R.take.dirty = true;
   }
+  if (T.on && T.mode === 'edit') edRecOn(p, v, heardBeat(ts));   // 整える画面で弾き直す時
 }
 function noteOff(p, ts) { pressed.delete(p); if (R.sustain) { R.held.add(p); return; } release(p, ts); }
 function release(p, ts) {
   const h = R.mon.get(p); if (h) { leadOff(h); R.mon.delete(p); }
   if (R.open.has(p)) closeNote(p, T.on && T.mode === 'rec' ? heardBeat(ts) : null);
+  if (T.on && T.mode === 'edit') edRecOff(p, heardBeat(ts));
 }
 function closeNote(p, ab) { const n = R.open.get(p); R.open.delete(p); if (n.d == null) n.d = Math.max(0.03, (ab ?? n.s + 0.25) - n.s); }
 function sustain(on, ts) { R.sustain = on; if (!on) { for (const p of [...R.held]) release(p, ts); R.held.clear(); } }
@@ -438,7 +440,6 @@ function showFound() {
   box.append(h, c, row);
 }
 function updateGo() {
-  if ($('#edPlay')) $('#edPlay').textContent = T.on && T.mode === 'edit' ? '■ とめる' : '▶ くり返し聴く';
   const rec = T.on && T.mode === 'rec';
   $('#go').textContent = rec ? '■ とめる（良かった所を抜き出す）' : '▶ はじめる'; $('#go').classList.toggle('stop', rec);
   $('#songPlay').textContent = T.on && T.mode === 'play' && T.song ? '■ とめる' : '▶ 通して聴く';
@@ -592,7 +593,7 @@ function frame() {
     else if (!frame.cleared) { drawRoll($('#live'), { chords: previewChords(), notes: [], loop: 32 }); }
     frame.cleared = !!cur ? false : true;
   }
-  if (T.on && T.mode === 'edit' && typeof edDraw === 'function') edDraw((ctx.currentTime - (ctx.outputLatency || 0) - T.t0) / SPB);
+  if (typeof edDraw === 'function' && edOpenNow() && (T.on || pressed.size)) edDraw();
   if (T.on && T.mode === 'play') {
     const b = (ctx.currentTime - (ctx.outputLatency || 0) - T.t0) / SPB;
     if (T.card && T.card._draw) T.card._draw(b);

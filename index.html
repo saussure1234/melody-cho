@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=77d9e3a9">
+<link rel="stylesheet" href="style.css?v=80a6b241">
 </head>
 <body>
 <header>
@@ -90,18 +90,26 @@
 </main>
 <div id="ed" hidden>
   <div class="edh"><b id="edTitle"></b><span id="edInfo" class="hint2"></span><button id="edX">閉じる</button></div>
-  <div class="edb"><button id="edPlay" class="big">▶ くり返し聴く</button><label><input id="edBeat" type="checkbox" checked> 後ろのビート</label>
-    <label>マス目 <select id="edGrid"><option value="1">1拍</option><option value="0.5" selected>半拍（8分）</option><option value="0.25">16分</option><option value="0.125">32分</option><option value="0.3333333333">3連</option><option value="0">なし（自由）</option></select></label>
-    <label>長さ <select id="edBars"><option value="2">2小節</option><option value="4">4小節</option><option value="8">8小節</option><option value="16">16小節</option></select></label>
-    <button id="edUndo">↶ 戻す</button><button id="edRedo">↷ やり直す</button></div>
+  <div class="edb">
+    <button id="edTop" title="頭へ（Enter）">⏮</button><button id="edPlay" class="big" title="スペース">▶ 再生</button><button id="edRec" class="rc" title="R">● 弾き直す</button><button id="edCyc" class="tg" title="C">ループ</button>
+    <span class="seg"><button id="edRep_" class="tg">差し替え</button><button id="edOv_" class="tg">重ねる</button></span>
+    <label><input id="edBeat" type="checkbox" checked>ビート</label><label>テンポ <input id="edBpm" type="number" min="40" max="220"></label><label>長さ <select id="edBars"><option value="2">2小節</option><option value="4">4小節</option><option value="8">8小節</option><option value="16">16小節</option><option value="32">32小節</option></select></label>
+  </div>
+  <div class="edb">
+    <span class="seg"><button id="tPtr" class="tg" title="選ぶ・動かす（T で切り替え）">矢印</button><button id="tPen" class="tg" title="足す（⌘を押している間も鉛筆）">鉛筆</button><button id="tEra" class="tg" title="消す">消しゴム</button></span>
+    <label>マス目 <select id="edGrid"><option value="1">1拍</option><option value="0.5" selected>8分</option><option value="0.25">16分</option><option value="0.125">32分</option><option value="0.3333333333">3連</option><option value="0">なし</option></select></label>
+    <button id="edDel">消す ⌫</button><button id="edCopy">コピー ⌘C</button><button id="edPaste">貼り付け ⌘V</button><button id="edDup">右へくり返す ⌘R</button><button id="edDup4">4回にする</button><button id="edQ">そろえる Q</button><button id="edLeg">つなげる</button>
+    <button id="edUndo">↶ 戻す</button><button id="edRedo">↷</button><span class="seg"><button id="edZo" title="⌘←">－</button><button id="edZi" title="⌘→">＋</button></span>
+  </div>
   <canvas id="edRoll"></canvas>
-  <div class="edb"><button id="edQ">マス目にそろえる</button><button id="edRep">選んだ所を右へくり返す</button><button id="edLeg">すき間なくつなげる</button><button id="edSho">短く</button><button id="edLon">長く</button><button id="edDel">消す</button>
-    <span class="sp"></span><button id="edNew">別に保存</button><button id="edSave" class="big">上書き保存</button></div>
-  <div class="hint edt">音をつかむ＝動かす（上下で高さ）／<b>右はじをつかむ＝伸ばす</b>／空いた所をドラッグ＝まとめて選ぶ／空いた所をダブルクリック（スマホはタップ）＝足す／音をダブルクリック＝消す。スペース＝再生、⌘Z＝戻す、矢印キー＝1マス動かす</div>
+  <div id="edTakes" class="edb" hidden></div>
+  <div class="ask"><div class="askh"><b>Claude に整えてもらう</b><span id="edAskTo"></span></div><div class="askr"><textarea id="edText" rows="1" placeholder="例：後半だけ、もっと上に上がって／ここは音を減らして、最後を伸ばして"></textarea><button id="edSend" class="big">整えて</button></div><div id="edSay"></div></div>
+  <div class="edb"><span class="hint2 edt">上の黄色い帯＝ループする範囲（ドラッグで決める）。右クリック＝全部の道具。⌥ドラッグ＝複製、囲む＝まとめて選ぶ、ダブルクリック＝足す</span><span class="sp"></span><button id="edNew">別に保存</button><button id="edSave" class="big">保存 ⌘S</button></div>
 </div>
+<div id="edMenu" hidden></div>
 <div id="toast"></div>
-<script src="web.js?v=77d9e3a9"></script>
-<script src="app.js?v=77d9e3a9"></script>
-<script src="edit.js?v=77d9e3a9"></script>
+<script src="web.js?v=80a6b241"></script>
+<script src="app.js?v=80a6b241"></script>
+<script src="edit.js?v=80a6b241"></script>
 </body>
 </html>
