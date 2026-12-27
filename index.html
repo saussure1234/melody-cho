@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>メロディー帳</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0c0a07">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="メロディー帳">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css?v=fe12dd91">
+</head>
+<body>
+<header>
+  <div class="logo">メロディー帳</div>
+  <nav>
+    <button data-tab="play" class="on">弾く</button>
+    <button data-tab="lib">ライブラリ <span id="libN"></span></button>
+    <button data-tab="song">曲</button>
+  </nav>
+  <div id="midi">鍵盤：確認中…</div>
+</header>
+
+<main>
+<section id="play" class="tab on">
+  <div class="bar">
+    <button id="go" class="big">▶ はじめる</button>
+    <label>テンポ <select id="bpm"></select></label>
+    <label>伴奏 <input id="vB" type="range" min="0" max="100" value="60"></label>
+    <label>鍵盤の音 <input id="vL" type="range" min="0" max="100" value="70"></label>
+    <span id="recT" class="rec"></span>
+    <span id="saveSt"></span>
+    <span class="saved">今日のメロディー <b id="saved">0</b> 個</span>
+  </div>
+  <div class="bar chsel">
+    <span class="lbl2">コード</span>
+    <button class="cb" data-c="Fm">Fm</button><button class="cb" data-c="E♭">E♭</button><button class="cb" data-c="D♭">D♭</button><button class="cb" data-c="B♭m">B♭m</button>
+    <button id="cAll">4つ全部</button>
+    <span class="lbl2">1つのコードを</span>
+    <button class="nb" data-n="1">1小節</button><button class="nb" data-n="2">2小節</button><button class="nb" data-n="4">4小節</button><button class="nb" data-n="8">8小節</button>
+    <span class="hint2">全部ついている時に1つ押すと、それだけ。あとは押すたびに足す／外す。録音は止まらず、次の小節から変わります。</span>
+  </div>
+  <div class="now">
+    <div class="cur"><div class="lbl">いまのコード</div><div id="cName">Fm</div><div id="cNotes" class="notes"></div></div>
+    <div class="nxt"><div class="lbl">次</div><div id="nName"></div><div id="nIn" class="sub"></div></div>
+    <div class="pos"><div class="lbl">小節</div><div id="barN">–</div></div>
+  </div>
+  <div class="rule">
+    キーは <b>F マイナー</b>。合う音＝<b>ファ・ソ・ラ♭・シ♭・ド・レ♭・ミ♭</b>。
+    覚え方：<b>白鍵はファ・ソ・ドだけ／黒鍵はソ♭（ファ♯）以外の4つ</b>。
+    下の鍵盤の <span class="g">金色</span>＝いまのコードに一番合う音、名前が書いてある鍵盤＝合う音、×＝ぶつかりやすい音。押した鍵盤は水色に光ります。
+  </div>
+  <div class="oct"><button id="octD">◀ 低い音</button><span>画面の鍵盤を指で弾けます</span><button id="octU">高い音 ▶</button></div>
+  <canvas id="kb" class="kb"></canvas>
+  <canvas id="live" class="roll"></canvas>
+  <div class="hint">「はじめる」から「とめる」まで、弾いた音はぜんぶ録音されます（ライブラリの「まるごと」）。いいのが弾けたら <b>とめる（スペースキー）</b> → 止める前の良かった8小節を自動で抜き出して★を付け、ここに出します。後ろはキック・手拍子・ハット・ベース・コード。</div>
+  <div id="where" class="hint"></div>
+  <div id="found" class="found" hidden></div>
+</section>
+
+<section id="lib" class="tab">
+  <div class="bar">
+    <label>表示 <select id="fStar"><option value="">ぜんぶ</option><option value="1">★だけ</option></select></label>
+    <label>入れ方 <select id="fSrc"><option value="">ぜんぶ</option><option>鍵盤</option><option>まるごと</option><option>鼻歌</option></select></label>
+    <label>コード <select id="fChord"><option value="">ぜんぶ</option><option>Fm</option><option>E♭</option><option>D♭</option><option>B♭m</option></select></label>
+    <button id="humScan">スマホの鼻歌を取り込む</button>
+    <span class="hint2">ボイスメモで名前を「メロ」で始めた録音だけを取り込みます</span>
+  </div>
+  <div id="cards"></div>
+  <button id="more" class="more">もっと見る</button>
+</section>
+
+<section id="song" class="tab">
+  <div class="bar">
+    <label>名前 <input id="songName" type="text"></label>
+    <button id="songPlay" class="big">▶ 通して聴く</button>
+    <button id="songExport">MIDI で書き出す</button>
+    <button id="songClear">空にする</button>
+  </div>
+  <canvas id="songRoll" class="roll"></canvas>
+  <ol id="songList"></ol>
+  <div class="hint">ライブラリで「＋曲へ」を押すと、ここに並びます。2小節だけ使いたい時は、ライブラリの絵のその部分をクリックしてから「＋曲へ」。</div>
+</section>
+</main>
+<div id="toast"></div>
+<script src="web.js?v=fe12dd91"></script>
+<script src="app.js?v=fe12dd91"></script>
+</body>
+</html>
