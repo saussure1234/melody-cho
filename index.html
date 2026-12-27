@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=b7855ac3">
+<link rel="stylesheet" href="style.css?v=2fb64255">
 </head>
 <body>
 <header>
@@ -99,7 +99,7 @@
   <div class="edb">
     <button id="edTop" title="頭へ（Enter）">⏮</button><button id="edPlay" class="big" title="スペース">▶ 再生</button><button id="edRec" class="rc" title="R">● 弾き直す</button><button id="edCyc" class="tg" title="C">ループ</button>
     <span class="seg"><button id="edRep_" class="tg">差し替え</button><button id="edOv_" class="tg">重ねる</button></span>
-    <label><input id="edBeat" type="checkbox" checked>ビート</label><label><input id="edCho" type="checkbox" checked>コード</label><input id="edCv" type="range" min="0" max="200" value="110" title="コードの大きさ"><button id="edChoB" class="ch">コードを3案から選ぶ</button><label>音 <select id="edSnd"></select></label><label>テンポ <input id="edBpm" type="number" min="40" max="220"></label><label>長さ <select id="edBars"><option value="2">2小節</option><option value="4">4小節</option><option value="8">8小節</option><option value="16">16小節</option><option value="32">32小節</option></select></label>
+    <label><input id="edBeat" type="checkbox" checked>ビート</label><label><input id="edCho" type="checkbox" checked>コード</label><input id="edCv" type="range" min="0" max="200" value="110" title="コードの大きさ"><button id="edChoB" class="ch">コードを3案から選ぶ</button><button id="edBasB" class="bs">ベースにする ⇄</button><label>音 <select id="edSnd"></select></label><label>テンポ <input id="edBpm" type="number" min="40" max="220"></label><label>長さ <select id="edBars"><option value="2">2小節</option><option value="4">4小節</option><option value="8">8小節</option><option value="16">16小節</option><option value="32">32小節</option></select></label>
   </div>
   <div class="edb">
     <span class="seg"><button id="tPtr" class="tg" title="選ぶ・動かす（T で切り替え）">矢印</button><button id="tPen" class="tg" title="足す（⌘を押している間も鉛筆）">鉛筆</button><button id="tEra" class="tg" title="消す">消しゴム</button></span>
@@ -110,13 +110,13 @@
   <canvas id="edRoll"></canvas>
   <div id="edTakes" class="edb" hidden></div>
   <div class="ask"><div class="askh"><b>Claude に整えてもらう</b><span id="edAskTo"></span></div><div class="askr"><textarea id="edText" rows="1" placeholder="例：後半だけ、もっと上に上がって／ここは音を減らして、最後を伸ばして"></textarea><button id="edSend" class="big">整えて</button></div><div id="edSay"></div></div>
-  <div class="edb"><span class="hint2 edt"><b class="g">黄色</b>＝メロディー、<b class="c">青緑の長い音</b>＝コード。どちらも、つかんで動かす・右はじで伸ばす・⌫で消す。右クリックで全部の道具。一番上の帯＝ループ</span><span class="sp"></span><button id="edNew">別に保存</button><button id="edFin" class="fin">本提出にする</button><button id="edSave" class="big">保存 ⌘S</button></div>
+  <div class="edb"><span class="hint2 edt"><b class="g">黄色</b>＝メロディー、<b class="c">青緑</b>＝コード、<b class="b">紫</b>＝ベース。どれも、つかんで動かす・右はじで伸ばす・⌫で消す。右クリックで全部の道具。一番上の帯＝ループ</span><span class="sp"></span><button id="edNew">別に保存</button><button id="edFin" class="fin">本提出にする</button><button id="edSave" class="big">保存 ⌘S</button></div>
 </div>
 <div id="edMenu" hidden></div>
 <div id="toast"></div>
-<script>window.VER="b7855ac3"</script>
-<script src="web.js?v=b7855ac3"></script>
-<script src="app.js?v=b7855ac3"></script>
-<script src="edit.js?v=b7855ac3"></script>
+<script>window.VER="2fb64255"</script>
+<script src="web.js?v=2fb64255"></script>
+<script src="app.js?v=2fb64255"></script>
+<script src="edit.js?v=2fb64255"></script>
 </body>
 </html>

@@ -137,6 +137,12 @@ function pad(out, ms, t, d) {
   }
   return g;
 }
+// ベース：丸い低音（下のサイン波＋少しだけ倍音。小さいスピーカーでも聞こえるように）
+function bassNote(out, m, v, t, d) {
+  const g = ctx.createGain(), f = ctx.createBiquadFilter(), a = 0.34 * (0.5 + 0.5 * v / 110); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.setTargetAtTime(420, t, 0.12); f.connect(g).connect(out);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + 0.012); g.gain.setTargetAtTime(a * 0.82, t + 0.05, 0.4); g.gain.setValueAtTime(a * 0.82, t + Math.max(0.05, d - 0.02)); g.gain.linearRampToValueAtTime(0, t + Math.max(0.07, d) + 0.05);
+  for (const [ty, r, k] of [['sine', 1, 1], ['triangle', 1, 0.45], ['sawtooth', 1, 0.16], ['sine', 2, 0.16]]) { const o = ctx.createOscillator(), q = ctx.createGain(); o.type = ty; o.frequency.value = mtof(m) * r; q.gain.value = k; o.connect(q).connect(f); o.start(t); o.stop(t + Math.max(0.07, d) + 0.08); }
+}
 // コードの1音：やわらかい鍵盤＋うすいのこぎり波。1音ずつ鳴らすので、音を足す・抜くとそのまま聞こえる
 function chordNote(out, m, k, t, d) {
   const g = ctx.createGain(), f = ctx.createBiquadFilter(), a = 0.085 * k; f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.setTargetAtTime(1100, t, 0.35); f.connect(g).connect(out);
@@ -235,9 +241,10 @@ function scheduleBeat(beat, t) {
   if (T.tl.live && beat % 4 === 0) planBar(beat);
   playBeat(T.tl.live ? P.beat : (T.tl.beat || 'house'), beat, t);
   if (T.tl.chn) for (const n of T.tl.chn) if (n.s >= beat - 1e-6 && n.s < beat + 1 - 1e-6) chordNote(T.bus, n.p, (n.v || 80) / 80, t + (n.s - beat) * SPB, Math.max(0.1, n.d * SPB));
+  if (T.tl.bas) for (const n of T.tl.bas) if (n.s >= beat - 1e-6 && n.s < beat + 1 - 1e-6) bassNote(T.bus, n.p, n.v || 90, t + (n.s - beat) * SPB, Math.max(0.08, n.d * SPB));
   const c = chordAt(T.tl, beat);
   if (!c || !CH[c.chord]) { if (T.padG) { fadePad(T.padG, t); T.padG = null; } return; }
-  bass(T.bus, CH[c.chord].bass, t + SPB / 2, SPB * 0.42);
+  if (!T.tl.bas) bass(T.bus, CH[c.chord].bass, t + SPB / 2, SPB * 0.42);
   const repad = T.plan && T.plan.repad && beat % 4 === 0;
   if (!T.tl.chn && (Math.abs(c.pos - c.start) < 1e-6 || repad)) {
     if (T.padG) fadePad(T.padG, t);
@@ -542,7 +549,7 @@ function drawKeyboard(chord) {
 function drawRoll(cv, tl, opt = {}) {
   const [g, w, h] = fit(cv); g.clearRect(0, 0, w, h);
   const total = opt.total || tl.total || tl.loop || 32;
-  const ps = tl.notes.map(n => n.p);
+  const ps = [...tl.notes, ...(tl.bas || [])].map(n => n.p);
   let lo = ps.length ? Math.min(...ps) - 2 : 55, hi = ps.length ? Math.max(...ps) + 2 : 79;
   if (hi - lo < 18) { const m = (hi + lo) / 2; lo = Math.floor(m - 9); hi = Math.ceil(m + 9); }
   const X = b => (b / total) * w, rowH = h / (hi - lo + 1), Y = p => h - (p - lo + 1) * rowH;
@@ -554,6 +561,7 @@ function drawRoll(cv, tl, opt = {}) {
   });
   g.strokeStyle = 'rgba(255,255,255,0.06)';
   for (let b = 0; b <= total; b += 4) { g.beginPath(); g.moveTo(X(b), 0); g.lineTo(X(b), h); g.stroke(); }
+  if (tl.bas) for (const n of tl.bas) { g.fillStyle = '#8b78f0'; g.fillRect(X(Math.max(0, n.s)), Math.min(h - 4, Y(n.p)), Math.max(2, X(n.d) - 1), Math.max(2, rowH - 1)); }
   for (const n of tl.notes) {
     const c = tl.chords.find(c => n.s >= c.start - 0.01 && n.s < c.start + c.len);
     g.fillStyle = !c || !CH[c.chord] || CH[c.chord].pcs.includes(pc(n.p)) ? '#f0c25a' : (opt.scale || SCALE).has(pc(n.p)) ? '#d9d2c0' : '#e0644f';
@@ -640,7 +648,7 @@ function tlOf(ph, seg, backing) {
     return { chords: [{ chord: c.chord, start: 0, len: c.len }], notes, total: c.len, backing, beat: ph.beat };
   }
   const total = (ph.bars || 8) * 4;
-  return { chords: ph.prog ? progToChords(ph.prog) : [], notes: ph.notes, total, backing, beat: ph.beat, chn: ph.chn || null };
+  return { chords: ph.prog ? progToChords(ph.prog) : [], notes: ph.notes, total, backing, beat: ph.beat, chn: ph.chn || null, bas: ph.bas && ph.bas.length ? ph.bas : null };
 }
 function when(ph) { const d = new Date(ph.recorded || ph.created); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
 function renderLib() {
@@ -681,9 +689,9 @@ function card(ph, opts = {}) {
     const au = new Audio('/' + ph.audio);
     btn('▶ 元の鼻歌', () => { if (au.paused) { au.currentTime = 0; au.play(); } else au.pause(); });
   }
-  if (ph.source !== 'まるごと' && ph.notes.length) btn(ph.final ? '本提出 ✓' : '本提出にする', async () => { await setFinal(ph, !ph.final); const c = card(ph, opts); el.replaceWith(c); }, 'fin' + (ph.final ? ' on' : ''));
+  if (ph.source !== 'まるごと' && (ph.notes.length || ph.bas)) btn(ph.final ? '本提出 ✓' : '本提出にする', async () => { await setFinal(ph, !ph.final); const c = card(ph, opts); el.replaceWith(c); }, 'fin' + (ph.final ? ' on' : ''));
   if (ph.source !== 'まるごと' && ph.notes.length > 2 && !opts.shelf) btn(ph.prog ? 'コードを変える' : 'コードを付ける', () => { if (hb.hidden) { showHarm(); hb.hidden = false; } else hb.hidden = true; }, 'hm');
-  if (ph.notes.length) btn('整える', () => edOpen(ph, o => { const c = card(o, opts); el.replaceWith(c); }), 'cb');
+  if (ph.notes.length || ph.bas) btn('整える', () => edOpen(ph, o => { const c = card(o, opts); el.replaceWith(c); }), 'cb');
   const star = btn(ph.star ? '★' : '☆', async () => { ph.star = !ph.star; star.textContent = ph.star ? '★' : '☆'; star.classList.toggle('on', ph.star); await api('/api/update', { id: ph.id, star: ph.star }); }, 'star' + (ph.star ? ' on' : ''));
   const addBtn = btn('＋曲へ', () => { SONG.items.push({ id: ph.id, seg: sel }); saveSong(); toast('曲に足しました（' + SONG.items.length + ' 個目）'); });
   btn('MIDI', () => api('/api/reveal', { id: ph.id }));

@@ -51,7 +51,7 @@
     return new Uint8Array([...chunk('MThd', [0, 1, 0, tr.length, 1, 224]), ...tr.flat()]);
   }
   const chords = (prog, off = 0) => { const o = []; let b = off; for (const c of prog || []) { for (const p of voice(c.chord)) o.push([b, c.bars * 4, p, 70]); b += c.bars * 4; } return o; };
-  const phraseMid = ph => mid(ph.bpm || 125, [['メロディー', 0, ph.notes.map(n => [n.s, n.d, n.p, n.v])], ...(ph.chn ? [['コード（伴奏）', 1, ph.chn.map(n => [n.s, n.d, n.p, n.v || 80])]] : ph.prog ? [['コード（伴奏）', 1, chords(ph.prog)]] : [])]);
+  const phraseMid = ph => mid(ph.bpm || 125, [['メロディー', 0, ph.notes.map(n => [n.s, n.d, n.p, n.v])], ...(ph.bas ? [['ベース', 2, ph.bas.map(n => [n.s, n.d, n.p, n.v || 90])]] : []), ...(ph.chn ? [['コード（伴奏）', 1, ph.chn.map(n => [n.s, n.d, n.p, n.v || 80])]] : ph.prog ? [['コード（伴奏）', 1, chords(ph.prog)]] : [])]);
   function songMid(items, by, bpm) {
     const mel = [], ch = []; let pos = 0;
     for (const it of items) {
