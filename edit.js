@@ -78,7 +78,7 @@ function edBeat(beat, t) {          // app.js の scheduleBeat から（beat＝0
   if ($('#edBeat').checked) playBeat(ED.ph.beat && ED.ph.beat !== 'none' ? ED.ph.beat : P.beat, pos, t);
   if (!off(2)) for (const n of edBas()) { const st = n.s >= pos - 1e-6 && n.s < pos + 1 - 1e-6, mid = jump && n.s < pos && n.s + n.d > pos + 0.2; if ((st || mid) && n.s < ED.b) { const s0 = st ? n.s : pos, ts = t + (s0 - pos) * SPB; noteAt(T.bus, 2, ED.snd[2], n.p, n.v || 90, ts, Math.max(0.08, (Math.min(n.s + n.d, ED.b) - s0) * SPB)); } }
   if (off(1)) return; const cv = $('#edCv').value / 100, B = edBlocks().find(x => pos >= x.a * 4 && pos < x.b * 4);
-  T.cbus.gain.setTargetAtTime(cv * (ED.snd[1] ? 0.6 : 1), t, 0.02); for (const n of edChn()) { const st = n.s >= pos - 1e-6 && n.s < pos + 1 - 1e-6, mid = jump && n.s < pos && n.s + n.d > pos + 0.2; if ((st || mid) && n.s < ED.b) { const s0 = st ? n.s : pos, ts = t + (s0 - pos) * SPB; noteAt(T.cbus, 1, ED.snd[1], n.p, n.v || 80, ts, Math.max(0.1, (Math.min(n.s + n.d, ED.b) - s0) * SPB)); } }
+  T.cbus.gain.setTargetAtTime(cv * (ED.snd[1] ? 0.5 : 1), t, 0.02); for (const n of edChn()) { const st = n.s >= pos - 1e-6 && n.s < pos + 1 - 1e-6, mid = jump && n.s < pos && n.s + n.d > pos + 0.2; if ((st || mid) && n.s < ED.b) { const s0 = st ? n.s : pos, ts = t + (s0 - pos) * SPB; noteAt(T.cbus, 1, ED.snd[1], n.p, n.v || 80, ts, Math.max(0.1, (Math.min(n.s + n.d, ED.b) - s0) * SPB)); } }
   if (B && B.root != null && $('#edBeat').checked && !edBas().length && !(ED.rec && ED.part === 2)) bass(T.bus, B.root, t + SPB / 2, SPB * 0.42);
 }
 function edStart(rec) {

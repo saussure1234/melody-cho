@@ -251,7 +251,7 @@ function pump() {
 function startTransport(tl, mode, countIn, card) {
   stopAll(); audio(); ctx.resume();
   T.tl = tl; T.mode = mode; T.on = true; T.card = card || null; T.padG = null;
-  T.bus = ctx.createGain(); T.bus.connect(busB); T.cbus = ctx.createGain(); T.cbus.gain.value = tl.snd && tl.snd.c ? 0.6 : 1; T.cbus.connect(T.bus);          // コードにロジックの音を選んだ時は、重なる分だけ下げる
+  T.bus = ctx.createGain(); T.bus.connect(busB); T.cbus = ctx.createGain(); T.cbus.gain.value = tl.snd && tl.snd.c ? 0.5 : 1; T.cbus.connect(T.bus);          // コードにロジックの音を選んだ時は、重なる分だけ下げる
   T.lbus = ctx.createGain(); T.lbus.connect(busL);
   T.t0 = ctx.currentTime + 0.1 + (countIn ? 4 * SPB : 0); T.next = countIn ? -4 : 0;
   if (mode === 'play') for (const n of tl.notes) {
