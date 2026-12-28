@@ -30,7 +30,7 @@ function edStep(from, to) { if (!from.length) return; to.push({ n: edClone(ED.no
 function edSync() { ED.notes.sort((a, b) => a.s - b.s || a.p - b.p); edUI(); edDraw(); edKeep(); }
 // 途中の控え：閉じても・画面が新しくなっても、続きから直せる
 function edKeep() { if (!ED.ph) return; try { localStorage.setItem('edDraft', JSON.stringify({ at: Date.now(), ph: ED.ph, notes: ED.notes, bars: ED.bars, key: ED.key, cyc: ED.cyc, head: ED.head, grid: ED.grid, mode: ED.mode, bpm: +$('#edBpm').value, takes: ED.takes.map(t => ({ n: [...t], part: t.part })), ti: ED.ti, base: ED.base, tr: ED.tr, asks: ED.asks, undo: ED.undo.slice(-15), text: $('#edText').value, dirty: ED.undo.length > 0 || ED.dirty })); } catch (e) { } }
-function edRestore() { let d = null; try { d = JSON.parse(localStorage.getItem('edDraft')); } catch (e) { } if (!d || !d.ph) return false; edOpen(d.ph, null); Object.assign(ED, { notes: d.cb && !d.notes.some(n => n.c) ? [...d.notes, ...edFromProg(d.cb.map(c => ({ chord: c || '–', bars: 1 })).reduce((o, c) => { const l = o[o.length - 1]; if (l && l.chord === c.chord) l.bars++; else o.push(c); return o; }, []))] : d.notes, bars: d.bars, key: d.key, cyc: d.cyc, head: d.head, grid: d.grid, mode: d.mode, takes: (d.takes || []).map(t => Object.assign(t.n, { part: t.part })), ti: d.ti, base: d.base, tr: d.tr, dirty: d.dirty }); ED.vw = edTotal(); ED.vx = 0; edBarsSel(); $('#edBpm').value = d.bpm || 124; $('#edGrid').value = String(d.grid); $('#edText').value = d.text || ''; edFit(); edSync(); if (Array.isArray(d.undo)) { ED.undo = d.undo; edUI(); } for (const i of d.asks || (d.ask ? [d.ask] : [])) edWait(i); return true; }
+function edRestore() { let d = null; try { d = JSON.parse(localStorage.getItem('edDraft')); } catch (e) { } if (!d || !d.ph) return false; edOpen(d.ph, null); Object.assign(ED, { notes: d.cb && !d.notes.some(n => n.c) ? [...d.notes, ...edFromProg(d.cb.map(c => ({ chord: c || '–', bars: 1 })).reduce((o, c) => { const l = o[o.length - 1]; if (l && l.chord === c.chord) l.bars++; else o.push(c); return o; }, []))] : d.notes, bars: d.bars, key: d.key, cyc: d.cyc, head: d.head, grid: d.grid, mode: d.mode, takes: (d.takes || []).map(t => Object.assign(t.n, { part: t.part })), ti: d.ti, base: d.base, tr: d.tr, dirty: d.dirty }); ED.vw = edTotal(); ED.vx = 0; edBarsSel(); $('#edBpm').value = d.bpm || 124; $('#edGrid').value = String(d.grid); $('#edText').value = d.text || ''; ctFit(); edFit(); edSync(); if (Array.isArray(d.undo)) { ED.undo = d.undo; edUI(); } for (const i of d.asks || (d.ask ? [d.ask] : [])) edWait(i); return true; }
 function edUI() {
   const on = T.on && T.mode === 'edit', rec = on && !!ED.rec, S = (id, v) => $(id).classList.toggle('on', !!v);
   $('#edPlay').textContent = on && !rec ? '■ とめる' : '▶ 再生'; $('#edRec').textContent = rec ? '■ 録り終える' : '● 弾き直す'; S('#edRec', rec); S('#edCyc', ED.cyc.on); S('#edRep_', ED.mode === 'rep'); S('#edOv_', ED.mode === 'ov');
@@ -130,11 +130,12 @@ function edSug(at) { const m = $('#edMenu'), r = harmonize(edMel(), ED.bars, 2, 
 // ---- Claude とやり取り：いまの画面の中身と一緒に、このMacの帳面へ置く → 返事は右側の欄に並ぶ。音の返事は画面にも入る
 const CT = { list: [], sig: '', busy: false, err: '' };
 async function edAsk() {
-  const t = $('#edText').value.trim(); if (!t) { $('#edText').focus(); return toast('頼みたい事・聞きたい事を書いてください'); }
+  if (VC.st) { VC.send = true; if (VC.st === 'rec') VC.mr.stop(); return; }          // 話している途中で「送る」→ 文字にし終わったら送る
+  const spoke = !!VC.name, t = $('#edText').value.trim(); if (!t) { $('#edText').focus(); return toast('頼みたい事・聞きたい事を書いてください'); }
   const id = newId('q'), rq = { id, at: localIso(), text: t, voice: VC.name || undefined, title: ED.ph.title || ED.ph.memo || '', phrase: ED.ph.id, bpm: +$('#edBpm').value, bars: ED.bars, key: edKey(), prog: edProg(), cycle: ED.cyc.on ? [ED.cyc.a, ED.cyc.b] : null, sel: [...ED.sel].filter(n => !n.c).map(n => edMel().indexOf(n)), selChord: [...ED.sel].filter(n => n.c).map(n => ({ p: n.p, s: n.s, d: n.d })), notes: edClone(edMel()), chn: edChn().map(n => ({ p: n.p, v: n.v, s: n.s, d: n.d })), bas: edBas().map(n => ({ p: n.p, v: n.v, s: n.s, d: n.d })) };
-  VC.name = null; $('#edText').value = ''; const me = { id, at: rq.at, text: t, phrase: rq.phrase, title: rq.title, state: 'wait', local: 1 }; CT.list.push(me); ctDraw(true);
+  VC.name = null; VC.blob = null; $('#edText').value = ''; ctFit(); vcUI('', ''); if (spoke) $('#edText').blur(); const me = { id, at: rq.at, text: t, phrase: rq.phrase, title: rq.title, state: 'wait', local: 1 }; CT.list.push(me); ctDraw(true);
   let r = null; try { r = await api('/api/ask', rq, 6000); } catch (e) { }
-  if (!r || !r.ok) { me.state = 'fail'; me.say = r && r.error ? r.error : 'Mac の Claude に届きませんでした。もう一度送ってください'; if (!$('#edText').value) $('#edText').value = t; ctDraw(true); return; }
+  if (!r || !r.ok) { me.state = 'fail'; me.say = r && r.error ? r.error : 'Mac の Claude に届きませんでした。もう一度送ってください'; if (!$('#edText').value) { $('#edText').value = t; ctFit(); } ctDraw(true); return; }
   me.local = 0; edWait(id); }
 function edApply(a) {          // a＝{notes, chn/prog, bars, key}：ある物だけ入れ替える。1回の⌘Zで戻る
   if (!(a.notes && a.notes.length) && !a.prog && !a.chn && !a.bas) return; edPush(); if (a.key) ED.key = a.key; if (a.bars && a.bars !== ED.bars) { ED.bars = a.bars; edBarsSel(); edView(); }
@@ -169,31 +170,41 @@ function ctDraw(end) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ctPull(true); });
 let ctN = 0; setInterval(() => { if (!edOpenNow()) return; if (CT.list.some(x => x.state === 'wait' || x.state === 'seen')) { ctDraw(); if (++ctN % 2 === 0) ctPull(); } else if (++ctN % 6 === 0) ctPull(); }, 1000);
-// ---- 声で頼む：⌘D で話し始め、もう一度 ⌘D で文字にして送る。文字にするのはこの Mac の中だけ
-const VC = { st: '', mr: null, buf: [], blob: null, stream: null, name: null, t0: 0, no: false };
+// ---- 声で頼む：⌘D で話し始める → 話しながら書く欄に文字が出る → Enter（⌘D でも）で止まって、文字が残る → もう一度 Enter で送る。文字にするのはこの Mac の中だけ
+const VC = { st: '', mr: null, buf: [], blob: null, stream: null, name: null, t0: 0, no: false, sid: '', pre: '', was: '', type: '', send: false };
+function ctFit() { const b = $('#edText'); b.style.height = 'auto'; b.style.height = Math.max(76, Math.min(innerHeight * 0.42, b.scrollHeight + 2)) + 'px'; }          // 長い文は、欄が伸びて全部見える
+function vcShow(t) { const b = $('#edText'); b.value = VC.pre + t; ctFit(); b.scrollTop = b.scrollHeight; }
+function vcLock(on) { const b = $('#edText'); b.readOnly = on; b.classList.toggle('live', on); b.placeholder = on ? '話すと、ここに文字が出ます' : b.dataset.ph; }
 const vcLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 async function vcPost(q, blob, ms) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { return await (await fetch((vcLocal ? '' : 'http://127.0.0.1:8765') + '/api/voice' + q, { method: 'POST', body: blob, headers: { 'Content-Type': blob.type || 'audio/webm' }, signal: c.signal, ...(vcLocal ? {} : { targetAddressSpace: 'loopback' }) })).json(); } finally { clearTimeout(t); } }
-function vcUI(t, st) { const L = $('#ctLog'), low = L.scrollHeight - L.scrollTop - L.clientHeight < 60; if (low) requestAnimationFrame(() => { L.scrollTop = L.scrollHeight; }); VC.st = st; $('#vcBar').hidden = !t; $('#vcT').textContent = t || ''; $('#vcBar i').hidden = st !== 'rec'; $('#vcL').hidden = st !== 'rec'; const b = $('#vcB'); b.classList.toggle('on', st === 'rec'); b.textContent = st === 'rec' ? '■ 話し終わった ⌘D' : VC.blob && !st ? '↻ もう一度文字にする' : '● 声で話す ⌘D'; }
+function vcUI(t, st) { const L = $('#ctLog'), low = L.scrollHeight - L.scrollTop - L.clientHeight < 60; if (low) requestAnimationFrame(() => { L.scrollTop = L.scrollHeight; }); VC.st = st; $('#vcBar').hidden = !t; $('#vcT').textContent = t || ''; $('#vcBar i').hidden = st !== 'rec'; $('#vcL').hidden = st !== 'rec'; const b = $('#vcB'); b.classList.toggle('on', st === 'rec'); b.textContent = st === 'rec' ? '■ 話し終わり Enter' : VC.blob && !st ? '↻ もう一度文字にする' : '● 声で話す ⌘D'; }
 const vcDuck = v => { if (window.MASTER && ctx) MASTER.gain.setTargetAtTime(v, ctx.currentTime, 0.05); };
 function vcToggle() { if (VC.st === 'rec') { VC.mr.stop(); return; } if (VC.st) return; if (VC.blob) return vcRead(); vcStart(); }
 async function vcStart() {
-  if (ED.rec) return toast('いまは弾き直しの録音中です'); if ($('#ed').classList.contains('fold')) $('#ctOpen').click(); vcUI('マイクを開いています…', 'open');
+  if (ED.rec) return toast('いまは弾き直しの録音中です'); if ($('#ed').classList.contains('fold')) $('#ctOpen').click(); vcUI('マイクを開いています…', 'open'); VC.send = false;
   try { VC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { return vcUI(e && e.name === 'NotAllowedError' ? 'マイクが許可されていません。画面の上のアドレスの左のマークを押して、マイクを「許可」にしてください' : 'マイクが見つかりません', ''); }
   vcPost('?warm=1', new Blob(['1'], { type: 'text/plain' }), 5000).catch(() => { });
-  const type = ['audio/webm;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)), mr = VC.mr = new MediaRecorder(VC.stream, type ? { mimeType: type } : {}); VC.buf = []; VC.no = false; VC.t0 = performance.now();
+  const type = ['audio/webm;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)), mr = VC.mr = new MediaRecorder(VC.stream, type ? { mimeType: type } : {}); VC.buf = []; VC.no = false; VC.t0 = performance.now(); VC.type = (mr.mimeType || type || 'audio/webm').split(';')[0]; VC.sid = newId('v');
+  VC.was = $('#edText').value; const w = VC.was.trim(); VC.pre = !w ? '' : VC.name ? w + (/[。、？！?!]$/.test(w) ? '' : '、') : w + '\n'; vcLock(true); ctFit();          // 前に話した文の続きなら、そのままつなげる
   mr.ondataavailable = e => { if (e.data && e.data.size) VC.buf.push(e.data); };
-  mr.onstop = () => { for (const t of VC.stream.getTracks()) t.stop(); vcDuck(0.9); const sec = (performance.now() - VC.t0) / 1000; if (VC.no || sec < 0.5) { VC.blob = null; return vcUI('', ''); } VC.blob = new Blob(VC.buf, { type: (mr.mimeType || 'audio/webm').split(';')[0] }); vcRead(); };
+  mr.onstop = () => { for (const t of VC.stream.getTracks()) t.stop(); vcDuck(0.9); const sec = (performance.now() - VC.t0) / 1000; if (VC.no || sec < 0.5) { vcPost('?drop=1&sid=' + VC.sid, new Blob(['1'], { type: 'text/plain' }), 40000).catch(() => { }); VC.blob = null; VC.send = false; vcLock(false); $('#edText').value = VC.was; ctFit(); return vcUI('', ''); } VC.blob = new Blob(VC.buf, { type: VC.type }); vcRead(); };
   for (const t of VC.stream.getTracks()) t.onended = () => { if (mr.state === 'recording') mr.stop(); };
-  mr.start(500); vcDuck(0.2); audio(); const an = ctx.createAnalyser(); an.fftSize = 1024; const src = ctx.createMediaStreamSource(VC.stream); src.connect(an); const d = new Float32Array(an.fftSize);
-  vcUI('話してください', 'rec'); const tick = () => { if (VC.mr !== mr || mr.state !== 'recording') { src.disconnect(); return; } an.getFloatTimeDomainData(d); const r = Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length), s = Math.floor((performance.now() - VC.t0) / 1000); $('#vcL u').style.width = Math.min(100, Math.round(100 * Math.sqrt(r * 6))) + '%'; $('#vcT').textContent = `聞いています ${s}秒　⌘D で送る／Esc でやめる`; if (s >= 180) { mr.stop(); return; } setTimeout(tick, 80); }; tick();
+  mr.start(400); vcLive(mr, VC.sid); vcDuck(0.2); audio(); const an = ctx.createAnalyser(); an.fftSize = 1024; const src = ctx.createMediaStreamSource(VC.stream); src.connect(an); const d = new Float32Array(an.fftSize);
+  vcUI('話してください', 'rec'); const tick = () => { if (VC.mr !== mr || mr.state !== 'recording') { src.disconnect(); return; } an.getFloatTimeDomainData(d); const r = Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length), s = Math.floor((performance.now() - VC.t0) / 1000); $('#vcL u').style.width = Math.min(100, Math.round(100 * Math.sqrt(r * 6))) + '%'; $('#vcT').textContent = `聞いています ${s}秒　Enter で止める／Esc でやめる`; if (s >= 180) { mr.stop(); return; } setTimeout(tick, 80); }; tick();
+}
+async function vcLive(mr, sid) {          // 話している間、そこまでの声を渡して、出てきた文字を欄に出す（届かなくても録音は続く）
+  let n = 0; const on = () => VC.mr === mr && VC.sid === sid && mr.state === 'recording';
+  while (on()) { await new Promise(r => setTimeout(r, 350)); if (!on() || VC.buf.length < 3 || VC.buf.length === n) continue; n = VC.buf.length; try { const r = await vcPost('?live=1&sid=' + sid, new Blob(VC.buf, { type: VC.type }), 35000); if (on() && r && r.ok && r.text) vcShow(r.text); } catch (e) { await new Promise(r => setTimeout(r, 1500)); } }
 }
 async function vcRead() {
-  vcUI('文字にしています…', 'read'); let r = null; try { r = await vcPost('', VC.blob, 120000); } catch (e) { }
-  if (!r || !r.ok) return vcUI((r && r.error || 'Mac のメロディー帳に届きませんでした') + '。声はこの画面に残っています', '');
-  VC.blob = null; vcUI('', ''); if (!r.text) return vcUI('声が聞き取れませんでした。もう一度 ⌘D で話してください', '');
-  const b = $('#edText'); b.value = (b.value.trim() ? b.value.trim() + '\n' : '') + r.text; VC.name = r.voice; if (ED.ph) edAsk();
+  vcUI('聞き直して、文字を決めています…', 'read'); let r = null; try { r = await vcPost('?sid=' + VC.sid, VC.blob, 120000); } catch (e) { }
+  vcLock(false); const b = $('#edText'), send = VC.send; VC.send = false; const cur = () => { b.focus(); b.setSelectionRange(b.value.length, b.value.length); b.scrollTop = b.scrollHeight; };
+  if (!r || !r.ok) { cur(); return vcUI((r && r.error || 'Mac のメロディー帳に届きませんでした') + '。声はこの画面に残っています', ''); }
+  VC.blob = null; if (!r.text) { b.value = VC.was; ctFit(); return vcUI('声が聞き取れませんでした。もう一度 ⌘D で話してください', ''); }
+  vcShow(r.text); VC.name = [VC.name, r.voice].filter(Boolean).join(' '); edKeep(); vcUI('', ''); if (send && ED.ph) return edAsk(); cur(); vcUI('Enter で送る。直してからでも大丈夫。⌘D で続きを話せます', '');
 }
 window.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && VC.st && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); if (VC.st === 'rec' && !e.repeat) VC.mr.stop(); return; }          // 話し終わり。まだ送らない
   if (e.key === 'Escape' && VC.st === 'rec') { VC.no = true; VC.mr.stop(); e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'd') { e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; if (edOpenNow()) vcToggle(); else toast('声で頼むのは、「整える」で開いた画面で使えます'); }
 }, true);
@@ -240,8 +251,8 @@ function edInit() {
   on('#edPlay', () => { if (T.on && T.mode === 'edit' && !ED.rec) edStop(); else { if (T.on) edStop(); edStart(false); } }); on('#edRec', () => { if (T.on && T.mode === 'edit' && ED.rec) edStop(); else { if (T.on) edStop(); edStart(true); } }); on('#edTop', () => { ED.head = ED.cyc.on ? ED.cyc.a : 0; edRestart(); edDraw(); }); on('#edCyc', () => { ED.cyc.on = !ED.cyc.on; edRestart(); edSync(); });
   on('#edRep_', () => { ED.mode = 'rep'; edUI(); }); on('#edOv_', () => { ED.mode = 'ov'; edUI(); }); on('#tPtr', () => { ED.tool = 'ptr'; edUI(); }); on('#tPen', () => { ED.tool = 'pen'; edUI(); }); on('#tEra', () => { ED.tool = 'era'; edUI(); });
   on('#edDel', edDelete); on('#edDup', () => edRepeat(1)); on('#edDup4', () => edRepeat(3)); on('#edCopy', () => edCopy()); on('#edPaste', () => edPaste()); on('#edQ', edQuant); on('#edLeg', edLegato); on('#edUndo', () => edStep(ED.undo, ED.redo)); on('#edRedo', () => edStep(ED.redo, ED.undo)); on('#edZi', () => { edView(null, ED.vw / 1.6); edDraw(); }); on('#edZo', () => { edView(null, ED.vw * 1.6); edDraw(); }); on('#edSend', edAsk); on('#vcB', vcToggle); const fold = v => { localStorage.setItem('ctFold', v ? '1' : ''); $('#ed').classList.toggle('fold', v); edDraw(); }; on('#ctX', () => fold(true)); on('#ctOpen', () => { fold(false); $('#ctLog').scrollTop = 1e9; }); on('#edBasB', edToBass); on('#edChoB', e => { const r = $('#edChoB').getBoundingClientRect(); edSug([r.left, r.bottom + 4]); });
-  $('#edText').addEventListener('input', () => { clearTimeout(ED.kt); ED.kt = setTimeout(edKeep, 400); });
-  $('#edText').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) { e.preventDefault(); edAsk(); } });
+  $('#edText').dataset.ph = $('#edText').placeholder; $('#edText').addEventListener('input', () => { ctFit(); if (!$('#edText').value) VC.name = null; clearTimeout(ED.kt); ED.kt = setTimeout(edKeep, 400); });
+  $('#edText').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) { e.preventDefault(); if (!e.repeat) edAsk(); } });
   for (const [k, v] of Object.entries(SNDS)) $('#edSnd').add(new Option(v, k)); $('#edSnd').value = P.snd; $('#edSnd').onchange = () => { $('#snd').value = $('#edSnd').value; $('#snd').onchange(); $('#edSnd').blur(); };
   $('#edGrid').onchange = () => { ED.grid = +$('#edGrid').value; ED.lastD = 0; $('#edGrid').blur(); edDraw(); }; $('#edBpm').onchange = () => { $('#edBpm').blur(); edRestart(); };
   $('#edBars').onchange = () => { edPush(); const full = ED.vw >= edTotal() - 1e-6; ED.bars = +$('#edBars').value; if (full) ED.vw = edTotal(); edView(); if (ED.cyc.b > edTotal()) ED.cyc = { on: false, a: 0, b: Math.min(8, edTotal()) }; $('#edBars').blur(); edRestart(); edSync(); };
