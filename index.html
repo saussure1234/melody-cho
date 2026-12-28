@@ -13,17 +13,19 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=e6fa7e0e">
+<link rel="stylesheet" href="style.css?v=132f1df0">
 </head>
 <body>
 <header>
   <div class="logo">メロディー帳</div>
   <nav>
-    <button data-tab="play" class="on">弾く</button>
-    <button data-tab="lib">ライブラリ <span id="libN"></span></button>
+    <button data-tab="play" class="on">弾く<i id="seDot" hidden></i></button>
+    <button data-tab="lib">メロディー <span id="libN"></span></button>
     <button data-tab="fin">本提出 <span id="finN"></span></button>
     <button data-tab="song">曲</button>
   </nav>
+  <div id="sePill" hidden><i></i><b id="seT"></b><span id="seL"><u></u></span><span id="seM"></span><button id="seX">終わる → Claude がまとめる</button></div>
+  <button id="seW" hidden></button>
   <div id="midi">鍵盤：確認中…</div>
 </header>
 
@@ -32,9 +34,10 @@
   <div class="bar">
     <button id="go" class="big">▶ はじめる</button><button id="optB">設定 ▾</button>
     <label>テンポ <button id="bpmD" class="sm">−</button><input id="bpm" type="number" min="40" max="220" inputmode="numeric"><button id="bpmU" class="sm">＋</button></label>
-    <label>鍵盤の音 <select id="snd"></select></label>
+    <label>鍵盤の音 <button id="sndB" class="sndb"></button></label>
     <label>後ろの大きさ <input id="vB" type="range" min="0" max="100" value="60"></label>
     <label>鍵盤の大きさ <input id="vL" type="range" min="0" max="100" value="70"></label>
+    <label id="seVoW" title="弾きながら話した声も録って、終わったら Claude が聞き直します"><input id="seVo" type="checkbox" checked>声も録る</label><button id="seGo" title="録音せずに、聴きながら話すだけの時">声だけ始める</button>
     <span id="recT" class="rec"></span>
     <span id="saveSt"></span>
     <span class="saved">今日のメロディー <b id="saved">0</b> 個</span>
@@ -53,6 +56,7 @@
     <div class="nxt"><div class="lbl">次</div><div id="nName"></div><div id="nIn" class="sub"></div></div>
     <div class="pos"><div class="lbl">小節</div><div id="barN">–</div></div>
   </div>
+  <div id="seHint" hidden><b>好きに弾いて、好きに話してください。</b>「今のいいね」「これは違う」「ここベースにしたい」で十分です。上の <b>終わる</b> を押すと、Claude が音と声を聞き直して、良かった所を下にまとめます。</div>
   <div class="rule">
     <span class="r0">コードは鳴りません。好きに弾いて、いいのが出たら <b>とめる</b>。その8小節に<b>合うコードを3案</b>出します（暗い／切ない／明るい）。聴いて選ぶだけです。</span>
     <span class="r1">鍵盤の <span class="g">金色</span>＝いまのコードに一番合う音、名前つき＝合う音、×＝ぶつかりやすい音。コードは押した順に並び、並びの方を押すと外れます。録音は止まらず、次の小節から変わります。</span>
@@ -60,15 +64,16 @@
   <div class="oct"><button id="octD">◀ 低い</button><span class="seg"><button id="kPad" class="tg">合う音だけ</button><button id="kPia" class="tg">普通の鍵盤</button></span><span id="kKeyW">キー <select id="kKey"></select></span><label id="kLeadW"><input id="kLead" type="checkbox"><span id="kLeadT"></span></label><button id="octU">高い ▶</button></div>
   <canvas id="kb" class="kb"></canvas>
   <canvas id="live" class="roll"></canvas>
-  <div class="hint">「はじめる」から「とめる」まで、弾いた音はぜんぶ録音されます（ライブラリの「まるごと」）。いいのが弾けたら <b>とめる（スペースキー）</b> → 止める前の良かった8小節を自動で抜き出して★を付け、ここに出します。</div>
+  <div class="hint">「はじめる」から「とめる」まで、弾いた音はぜんぶ録音されます（メロディーの「まるごと」）。いいのが弾けたら <b>とめる（スペースキー）</b> → 止める前の良かった8小節を自動で抜き出して★を付け、ここに出します。</div>
   <div id="where" class="hint"></div>
   <div id="found" class="found" hidden></div>
+  <div id="sess" hidden></div>
 </section>
 
 <section id="lib" class="tab">
   <div class="bar">
     <label>表示 <select id="fStar"><option value="">ぜんぶ</option><option value="1">★だけ</option></select></label>
-    <label>入れ方 <select id="fSrc"><option value="">ぜんぶ</option><option>鍵盤</option><option>まるごと</option><option>鼻歌</option></select></label>
+    <label>入れ方 <select id="fSrc"><option value="">ぜんぶ</option><option>鍵盤</option><option>セッション</option><option>まるごと</option><option>鼻歌</option></select></label>
     <label>コード <select id="fChord"><option value="">ぜんぶ</option></select></label>
     <button id="humScan">スマホの鼻歌を取り込む</button>
     <span class="hint2">ボイスメモで名前を「メロ」で始めた録音だけを取り込みます</span>
@@ -91,7 +96,7 @@
   </div>
   <canvas id="songRoll" class="roll"></canvas>
   <ol id="songList"></ol>
-  <div class="hint">ライブラリで「＋曲へ」を押すと、ここに並びます。2小節だけ使いたい時は、ライブラリの絵のその部分をクリックしてから「＋曲へ」。</div>
+  <div class="hint">「メロディー」で「＋曲へ」を押すと、ここに並びます。2小節だけ使いたい時は、メロディーの絵のその部分をクリックしてから「＋曲へ」。</div>
 </section>
 </main>
 <div id="ed" hidden>
@@ -100,8 +105,9 @@
   <div class="edb">
     <button id="edTop" title="頭へ（Enter）">⏮</button><button id="edPlay" class="big" title="スペース">▶ 再生</button><button id="edRec" class="rc" title="R">● 弾き直す</button><button id="edCyc" class="tg" title="C">ループ</button>
     <span class="seg"><button id="edRep_" class="tg">差し替え</button><button id="edOv_" class="tg">重ねる</button></span>
-    <label><input id="edBeat" type="checkbox" checked>ビート</label><label><input id="edCho" type="checkbox" checked>コード</label><input id="edCv" type="range" min="0" max="200" value="110" title="コードの大きさ"><button id="edChoB" class="ch">コードを3案から選ぶ</button><button id="edBasB" class="bs">ベースにする ⇄</button><label>音 <select id="edSnd"></select></label><label>テンポ <input id="edBpm" type="number" min="40" max="220"></label><label>長さ <select id="edBars"><option value="2">2小節</option><option value="4">4小節</option><option value="8">8小節</option><option value="16">16小節</option><option value="32">32小節</option></select></label>
+    <label><input id="edBeat" type="checkbox" checked>ビート</label><input id="edCho" type="checkbox" checked hidden><span class="lbl2">コードの大きさ</span><input id="edCv" type="range" min="0" max="200" value="110" title="コードの大きさ"><button id="edChoB" class="ch">コードを3案から選ぶ</button><label>テンポ <input id="edBpm" type="number" min="40" max="220"></label><label>長さ <select id="edBars"><option value="2">2小節</option><option value="4">4小節</option><option value="8">8小節</option><option value="16">16小節</option><option value="32">32小節</option></select></label>
   </div>
+  <div class="trs"><div class="trk t0" id="tr0"><button id="trN0" class="trn" title="押すと、弾く相手がこの列になります（1）"></button><button id="trS0" class="sndb"></button><button id="trM0" class="trm" title="この列を消音">消音</button></div><div class="trk t1" id="tr1"><button id="trN1" class="trn" title="押すと、弾く相手がこの列になります（2）"></button><button id="trS1" class="sndb"></button><button id="trM1" class="trm" title="この列を消音">消音</button></div><div class="trk t2" id="tr2"><button id="trN2" class="trn" title="押すと、弾く相手がこの列になります（3）"></button><button id="trS2" class="sndb"></button><button id="trM2" class="trm" title="この列を消音">消音</button></div><button id="edBasB" class="bs">メロディー ⇄ ベース</button></div>
   <div class="edb">
     <span class="seg"><button id="tPtr" class="tg" title="選ぶ・動かす（T で切り替え）">矢印</button><button id="tPen" class="tg" title="足す（⌘を押している間も鉛筆）">鉛筆</button><button id="tEra" class="tg" title="消す">消しゴム</button></span>
     <label>マス目 <select id="edGrid"><option value="1">1拍</option><option value="0.5" selected>8分</option><option value="0.25">16分</option><option value="0.125">32分</option><option value="0.3333333333">3連</option><option value="0">なし</option></select></label>
@@ -121,12 +127,20 @@
 </div>
 <div id="edMenu" hidden></div>
 <div id="send" hidden><div class="sbx"><b>スマホへ送る</b><div id="sendT"></div><canvas id="sendQ"></canvas><div id="sendM" class="hint show"></div><div class="row"><button id="sendC" class="cb">リンクをコピー</button><button id="sendX">閉じる</button></div></div></div>
-<div id="got" hidden><div class="sbx gb"><b>メロディーが届きました</b><div class="hint show">下の「▶ コードつき」で聴けます。ライブラリにも入れてあります</div><div id="gotB"></div><div class="row"><button id="gotX" class="cb">閉じる</button></div></div></div>
+<div id="got" hidden><div class="sbx gb"><b>メロディーが届きました</b><div class="hint show">下の「▶ コードつき」で聴けます。「メロディー」にも入れてあります</div><div id="gotB"></div><div class="row"><button id="gotX" class="cb">閉じる</button></div></div></div>
+<aside id="lb" hidden>
+ <div class="lbh"><div><b>音のライブラリー</b><span id="lbP"></span></div><button id="lbX">閉じる</button></div>
+ <div class="lbn">いまの音 <b id="lbNow"></b></div>
+ <input id="lbQ" type="text" placeholder="探す（例：ベース 丸い、strings、Wurli）">
+ <div class="lbb"><div id="lbC"></div><div id="lbS"></div></div>
+ <div class="lbf">押すと、その音に替わって鳴ります。↑↓で次の音。開いたまま鍵盤も弾けます。名前はロジックのライブラリと同じです</div>
+</aside>
 <div id="toast"></div>
-<script>window.VER="e6fa7e0e"</script>
-<script src="web.js?v=e6fa7e0e"></script>
-<script src="app.js?v=e6fa7e0e"></script>
-<script src="edit.js?v=e6fa7e0e"></script>
-<script src="send.js?v=e6fa7e0e"></script>
+<script>window.VER="132f1df0"</script>
+<script src="web.js?v=132f1df0"></script>
+<script src="app.js?v=132f1df0"></script>
+<script src="studio.js?v=132f1df0"></script>
+<script src="edit.js?v=132f1df0"></script>
+<script src="send.js?v=132f1df0"></script>
 </body>
 </html>
