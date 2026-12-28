@@ -264,7 +264,7 @@ async function pollInbox() {
 }
 // 新しい版が出たら、自分で新しくなる（弾いている・鳴らしている間は待つ。直している途中の物は控えから戻す）
 let ver0 = window.VER || null;
-async function pollVer() { try { const v = (await (await fetch('version.txt?' + Date.now(), { cache: 'no-store' })).text()).trim(); if (!/^[\w.-]{4,40}$/.test(v)) return; if (!ver0) { ver0 = v; return; } if (v === ver0 || VC.st || VC.blob || T.on || pressed.size || ED.drag || ED.box || pendingKeys().length || document.activeElement === $('#edText')) return; if (edOpenNow()) edKeep(); sessionStorage.setItem('autoNew', '1'); location.replace(location.pathname + '?v=' + v); } catch (e) { } }
+async function pollVer() { try { const v = (await (await fetch('version.txt?' + Date.now(), { cache: 'no-store' })).text()).trim(); if (!/^[\w.-]{4,40}$/.test(v)) return; if (!ver0) { ver0 = v; return; } if (v === ver0 || VC.st || VC.blob || T.on || pressed.size || ED.drag || ED.box || pendingKeys().length || document.activeElement === $('#edText') && $('#edText').value) return; if (edOpenNow()) edKeep(); sessionStorage.setItem('autoNew', '1'); location.replace(location.pathname + '?v=' + v); } catch (e) { } }
 setInterval(pollVer, 8000); setTimeout(pollVer, 1500);
 edInit(); { const nw = sessionStorage.getItem('autoNew'); sessionStorage.removeItem('autoNew'); if (edRestore()) toast(nw ? '新しい版になりました（続きから直せます）' : '直していた途中から開きました'); else if (nw) toast('新しい版になりました'); }
 setTimeout(pollInbox, 2500); setInterval(pollInbox, 5000);
