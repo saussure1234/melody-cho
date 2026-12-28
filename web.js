@@ -82,7 +82,7 @@
     if (path === '/api/export') { const by = new Map((await all('phrases')).map(p => [p.id, p])); await give(songMid(body.items || [], by, +body.bpm || 125), ((body.name || '曲の下書き').replace(/[\/\\:]/g, '')) + '.mid', 'audio/midi'); return { ok: true }; }
     if (path === '/api/inbox') return inbox();
     if (path.startsWith('/api/ask')) {
-      if (!onMac) return { ok: false, error: 'Claude に頼めるのは、Mac の Chrome で開いた時だけです（スマホではチャットに書いてください）' };
+      if (!onMac) return { ok: false, error: 'Claude とのやり取りは、Mac の Chrome で開いた時に使えます。スマホでは、Claude のアプリのチャットに書いてください' };
       const c = new AbortController(), t = setTimeout(() => c.abort(), 5000), o = { signal: c.signal, targetAddressSpace: 'loopback' }; if (body) Object.assign(o, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       try { return await (await fetch(MAC + path, o)).json(); } catch (e) { return body ? { ok: false } : null; } finally { clearTimeout(t); }
     }

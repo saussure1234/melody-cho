@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=a5c9a462">
+<link rel="stylesheet" href="style.css?v=648b7a16">
 </head>
 <body>
 <header>
@@ -95,7 +95,8 @@
 </section>
 </main>
 <div id="ed" hidden>
-  <div class="edh"><b id="edTitle"></b><span id="edInfo" class="hint2"></span><button id="edX">閉じる</button></div>
+ <div class="edm">
+  <div class="edh"><b id="edTitle"></b><span id="edInfo" class="hint2"></span><button id="ctOpen" class="cb">Claude とやり取り</button><button id="edX">閉じる</button></div>
   <div class="edb">
     <button id="edTop" title="頭へ（Enter）">⏮</button><button id="edPlay" class="big" title="スペース">▶ 再生</button><button id="edRec" class="rc" title="R">● 弾き直す</button><button id="edCyc" class="tg" title="C">ループ</button>
     <span class="seg"><button id="edRep_" class="tg">差し替え</button><button id="edOv_" class="tg">重ねる</button></span>
@@ -109,17 +110,23 @@
   </div>
   <canvas id="edRoll"></canvas>
   <div id="edTakes" class="edb" hidden></div>
-  <div class="ask"><div class="askh"><b>Claude に整えてもらう</b><span id="edAskTo"></span></div><div class="askr"><textarea id="edText" rows="1" placeholder="例：後半だけ、もっと上に上がって／ここは音を減らして、最後を伸ばして"></textarea><button id="edSend" class="big">整えて</button></div><div id="edSay"></div></div>
-  <div class="edb"><span class="hint2 edt"><b class="g">黄色</b>＝メロディー、<b class="c">青緑</b>＝コード、<b class="b">紫</b>＝ベース。どれも、つかんで動かす・右はじで伸ばす・⌫で消す。右クリックで全部の道具。一番上の帯＝ループ</span><span class="sp"></span><button id="edNew">別に保存</button><button id="edFin" class="fin">本提出にする</button><button id="edSave" class="big">保存 ⌘S</button></div>
+  <div id="edSay"></div>
+  <div class="edb"><span class="hint2 edt"><b class="g">黄色</b>＝メロディー、<b class="c">青緑</b>＝コード、<b class="b">紫</b>＝ベース。どれも、つかんで動かす・右はじで伸ばす・⌫で消す。右クリックで全部の道具。一番上の帯＝ループ</span><button id="edNew">別に保存</button><button id="edFin" class="fin">本提出にする</button><button id="edSave" class="big">保存 ⌘S</button></div>
+ </div>
+ <aside id="edChat">
+  <div class="cth"><b>Claude とやり取り</b><button id="ctX">たたむ</button></div>
+  <div id="ctLog"></div>
+  <div class="ctf"><div id="edAskTo"></div><textarea id="edText" rows="3" placeholder="例：後半だけ、もっと上に上がって／ここのコードをもっと暗く／これどう思う？"></textarea><div id="vcBar" hidden><i></i><span id="vcT"></span><b id="vcL"><u></u></b></div><div class="ctb"><button id="vcB">● 声で話す ⌘D</button><button id="edSend" class="big">送る</button></div></div>
+ </aside>
 </div>
 <div id="edMenu" hidden></div>
 <div id="send" hidden><div class="sbx"><b>スマホへ送る</b><div id="sendT"></div><canvas id="sendQ"></canvas><div id="sendM" class="hint show"></div><div class="row"><button id="sendC" class="cb">リンクをコピー</button><button id="sendX">閉じる</button></div></div></div>
 <div id="got" hidden><div class="sbx gb"><b>メロディーが届きました</b><div class="hint show">下の「▶ コードつき」で聴けます。ライブラリにも入れてあります</div><div id="gotB"></div><div class="row"><button id="gotX" class="cb">閉じる</button></div></div></div>
 <div id="toast"></div>
-<script>window.VER="a5c9a462"</script>
-<script src="web.js?v=a5c9a462"></script>
-<script src="app.js?v=a5c9a462"></script>
-<script src="edit.js?v=a5c9a462"></script>
-<script src="send.js?v=a5c9a462"></script>
+<script>window.VER="648b7a16"</script>
+<script src="web.js?v=648b7a16"></script>
+<script src="app.js?v=648b7a16"></script>
+<script src="edit.js?v=648b7a16"></script>
+<script src="send.js?v=648b7a16"></script>
 </body>
 </html>

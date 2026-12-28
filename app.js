@@ -87,7 +87,7 @@ function audio() {
   if (ctx) return ctx;
   ctx = new AudioContext({ latencyHint: 'interactive' });
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 4; comp.connect(ctx.destination);
-  const master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp);
+  const master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp); window.MASTER = master;
   busB = ctx.createGain(); busL = ctx.createGain(); busB.connect(master); busL.connect(master);
   applyVol();
   noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.2), ctx.sampleRate);

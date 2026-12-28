@@ -1,6 +1,6 @@
 'use strict';
 // 整える画面（ロジックのピアノロールと同じ操作）：サイクル（ループする範囲）・その上で弾き直す・テイク・コピー貼り付け・くり返し・Claude に頼む
-const ED = { ph: null, notes: [], sel: new Set(), undo: [], redo: [], grid: 0.5, bars: 8, vx: 0, vw: 32, lo: 48, hi: 72, tool: 'ptr', cyc: { on: false, a: 0, b: 8 }, head: 0, drag: null, box: null, rec: null, mode: 'rep', takes: [], ti: -1, base: null, clip: [], p0: 0, a: 0, b: 32, onSave: null, ask: null };
+const ED = { ph: null, notes: [], sel: new Set(), undo: [], redo: [], grid: 0.5, bars: 8, vx: 0, vw: 32, lo: 48, hi: 72, tool: 'ptr', cyc: { on: false, a: 0, b: 8 }, head: 0, drag: null, box: null, rec: null, mode: 'rep', takes: [], ti: -1, base: null, clip: [], p0: 0, a: 0, b: 32, onSave: null, asks: [] };
 const edClone = a => a.map(n => n.c ? { p: n.p, s: n.s, d: n.d, v: n.v || 80, c: n.c } : { p: n.p, s: n.s, d: n.d, v: n.v || 90 });
 const edMel = () => ED.notes.filter(n => !n.c), edChn = () => ED.notes.filter(n => n.c === 1), edBas = () => ED.notes.filter(n => n.c === 2);
 const KEYW = 50, RUL = 66, CYC = 17, CHL = 30, VEL = 46, edTotal = () => ED.bars * 4, edSnap = (b, g = ED.grid) => g ? Math.round(b / g) * g : b;
@@ -16,10 +16,10 @@ function edPutChord(name, a, bars) { const isC = n => n.c === 1, t0 = a * 4, t1 
 function edFlash(a, b) { ED.fl = { a, b, t: performance.now() }; const f = () => { if (!ED.fl) return; if (performance.now() - ED.fl.t > 1400) ED.fl = null; edDraw(); if (ED.fl) requestAnimationFrame(f); }; f(); }
 const edKey = () => ED.key || guessKey(edMel());
 function edOpen(ph, onSave, play) {
-  stopAll(); Object.assign(ED, { ph, onSave, bars: Math.min(64, ph.bars || 8), key: ph.key && ph.key !== 'none' ? ph.key : null, notes: [...edClone(ph.notes), ...edClone(ph.chn ? ph.chn.map(n => ({ ...n, c: 1 })) : edFromProg(ph.prog)), ...edClone((ph.bas || []).map(n => ({ ...n, c: 2 })))], sel: new Set(), undo: [], redo: [], head: 0, takes: [], ti: -1, base: null, rec: null, vx: 0, ask: null });
+  stopAll(); Object.assign(ED, { ph, onSave, bars: Math.min(64, ph.bars || 8), key: ph.key && ph.key !== 'none' ? ph.key : null, notes: [...edClone(ph.notes), ...edClone(ph.chn ? ph.chn.map(n => ({ ...n, c: 1 })) : edFromProg(ph.prog)), ...edClone((ph.bas || []).map(n => ({ ...n, c: 2 })))], sel: new Set(), undo: [], redo: [], head: 0, takes: [], ti: -1, base: null, rec: null, vx: 0, asks: [] });
   ED.vw = edTotal(); if (ED.cyc.b > edTotal()) ED.cyc = { on: false, a: 0, b: Math.min(8, edTotal()) };
   $('#ed').hidden = false; document.body.classList.add('noscroll'); $('#edTitle').textContent = ph.title || ph.memo || '整える'; edBarsSel(); $('#edSay').textContent = ''; $('#edSay').className = ''; $('#edBpm').value = ph.bpm || 124; $('#edSnd').value = P.snd;
-  edRange(); if (play) { ED.cyc = { on: true, a: 0, b: edTotal() }; ED.mode = 'rep'; $('#edSay').textContent = 'コードはそのままです。「● 弾き直す」（R）を押すと、このコードの上で新しいメロディーを弾けます'; } edUI(); edDraw();
+  edRange(); if (play) { ED.cyc = { on: true, a: 0, b: edTotal() }; ED.mode = 'rep'; $('#edSay').textContent = 'コードはそのままです。「● 弾き直す」（R）を押すと、このコードの上で新しいメロディーを弾けます'; } edUI(); edDraw(); ctOpened();
 }
 function edBarsSel() { const s = $('#edBars'); if (![...s.options].some(o => +o.value === ED.bars)) s.add(new Option(ED.bars + '小節', ED.bars)); s.value = String(ED.bars); }
 function edClose() { localStorage.removeItem('edDraft'); ED.dirty = false; if (T.on && T.mode === 'edit') stopAll(); edMenu(null); $('#ed').hidden = true; document.body.classList.remove('noscroll'); ED.ph = null; }
@@ -29,8 +29,8 @@ function edPush() { ED.undo.push({ n: edClone(ED.notes), b: ED.bars }); if (ED.u
 function edStep(from, to) { if (!from.length) return; to.push({ n: edClone(ED.notes), b: ED.bars }); const o = from.pop(); ED.notes = o.n; ED.bars = o.b; edBarsSel(); ED.sel.clear(); edSync(); }
 function edSync() { ED.notes.sort((a, b) => a.s - b.s || a.p - b.p); edUI(); edDraw(); edKeep(); }
 // 途中の控え：閉じても・画面が新しくなっても、続きから直せる
-function edKeep() { if (!ED.ph) return; try { localStorage.setItem('edDraft', JSON.stringify({ at: Date.now(), ph: ED.ph, notes: ED.notes, bars: ED.bars, key: ED.key, cyc: ED.cyc, head: ED.head, grid: ED.grid, mode: ED.mode, bpm: +$('#edBpm').value, takes: ED.takes.map(t => ({ n: [...t], part: t.part })), ti: ED.ti, base: ED.base, tr: ED.tr, ask: ED.ask, text: $('#edText').value, dirty: ED.undo.length > 0 || ED.dirty })); } catch (e) { } }
-function edRestore() { let d = null; try { d = JSON.parse(localStorage.getItem('edDraft')); } catch (e) { } if (!d || !d.ph) return false; edOpen(d.ph, null); Object.assign(ED, { notes: d.cb && !d.notes.some(n => n.c) ? [...d.notes, ...edFromProg(d.cb.map(c => ({ chord: c || '–', bars: 1 })).reduce((o, c) => { const l = o[o.length - 1]; if (l && l.chord === c.chord) l.bars++; else o.push(c); return o; }, []))] : d.notes, bars: d.bars, key: d.key, cyc: d.cyc, head: d.head, grid: d.grid, mode: d.mode, takes: (d.takes || []).map(t => Object.assign(t.n, { part: t.part })), ti: d.ti, base: d.base, tr: d.tr, dirty: d.dirty }); ED.vw = edTotal(); ED.vx = 0; edBarsSel(); $('#edBpm').value = d.bpm || 124; $('#edGrid').value = String(d.grid); $('#edText').value = d.text || ''; edFit(); edSync(); if (d.ask) edWait(d.ask); return true; }
+function edKeep() { if (!ED.ph) return; try { localStorage.setItem('edDraft', JSON.stringify({ at: Date.now(), ph: ED.ph, notes: ED.notes, bars: ED.bars, key: ED.key, cyc: ED.cyc, head: ED.head, grid: ED.grid, mode: ED.mode, bpm: +$('#edBpm').value, takes: ED.takes.map(t => ({ n: [...t], part: t.part })), ti: ED.ti, base: ED.base, tr: ED.tr, asks: ED.asks, undo: ED.undo.slice(-15), text: $('#edText').value, dirty: ED.undo.length > 0 || ED.dirty })); } catch (e) { } }
+function edRestore() { let d = null; try { d = JSON.parse(localStorage.getItem('edDraft')); } catch (e) { } if (!d || !d.ph) return false; edOpen(d.ph, null); Object.assign(ED, { notes: d.cb && !d.notes.some(n => n.c) ? [...d.notes, ...edFromProg(d.cb.map(c => ({ chord: c || '–', bars: 1 })).reduce((o, c) => { const l = o[o.length - 1]; if (l && l.chord === c.chord) l.bars++; else o.push(c); return o; }, []))] : d.notes, bars: d.bars, key: d.key, cyc: d.cyc, head: d.head, grid: d.grid, mode: d.mode, takes: (d.takes || []).map(t => Object.assign(t.n, { part: t.part })), ti: d.ti, base: d.base, tr: d.tr, dirty: d.dirty }); ED.vw = edTotal(); ED.vx = 0; edBarsSel(); $('#edBpm').value = d.bpm || 124; $('#edGrid').value = String(d.grid); $('#edText').value = d.text || ''; edFit(); edSync(); if (Array.isArray(d.undo)) { ED.undo = d.undo; edUI(); } for (const i of d.asks || (d.ask ? [d.ask] : [])) edWait(i); return true; }
 function edUI() {
   const on = T.on && T.mode === 'edit', rec = on && !!ED.rec, S = (id, v) => $(id).classList.toggle('on', !!v);
   $('#edPlay').textContent = on && !rec ? '■ とめる' : '▶ 再生'; $('#edRec').textContent = rec ? '■ 録り終える' : '● 弾き直す'; S('#edRec', rec); S('#edCyc', ED.cyc.on); S('#edRep_', ED.mode === 'rep'); S('#edOv_', ED.mode === 'ov');
@@ -127,21 +127,76 @@ function edChord(at, bar) {
 }
 function edPlace(at) { const m = $('#edMenu'); m.hidden = false; m.style.left = m.style.top = '0px'; const r = m.getBoundingClientRect(); m.style.left = Math.max(6, Math.min(at[0], innerWidth - r.width - 8)) + 'px'; m.style.top = Math.max(6, Math.min(at[1], innerHeight - r.height - 8)) + 'px'; }
 function edSug(at) { const m = $('#edMenu'), r = harmonize(edMel(), ED.bars, 2, edKey()); m.innerHTML = ''; const d = document.createElement('div'); d.className = 'mh'; d.textContent = 'このメロディーに合うコード（' + keyName(r.key) + '）'; m.appendChild(d); for (const o of r.opts) { const b = document.createElement('button'); b.innerHTML = `<span>${o.label}</span><i>${o.prog.map(c => c.chord).join(' → ')}</i>`; b.onclick = () => { edPush(); ED.notes = [...edMel(), ...edFromProg(o.prog)]; edMenu(null); edFit(); edSync(); edFlash(0, ED.bars); if (!(T.on && T.mode === 'edit')) edStart(false); }; m.appendChild(b); } const x = document.createElement('button'); x.innerHTML = '<span>コードなしにする</span>'; x.onclick = () => { edPush(); ED.notes = edMel(); edMenu(null); edSync(); }; m.appendChild(x); edPlace(at); }
-// ---- Claude に頼む：いまの画面の中身と一緒に、このMacの帳面へ置く → 返事が来たらここに入る
+// ---- Claude とやり取り：いまの画面の中身と一緒に、このMacの帳面へ置く → 返事は右側の欄に並ぶ。音の返事は画面にも入る
+const CT = { list: [], sig: '', busy: false, err: '' };
 async function edAsk() {
-  const t = $('#edText').value.trim(), say = (m, c = '') => { $('#edSay').textContent = m; $('#edSay').className = c; }; if (!t) { $('#edText').focus(); return toast('どう整えるかを書いてください'); }
-  const id = newId('q'), rq = { id, at: localIso(), text: t, title: ED.ph.title || '', phrase: ED.ph.id, bpm: +$('#edBpm').value, bars: ED.bars, key: edKey(), prog: edProg(), cycle: ED.cyc.on ? [ED.cyc.a, ED.cyc.b] : null, sel: [...ED.sel].filter(n => !n.c).map(n => edMel().indexOf(n)), selChord: [...ED.sel].filter(n => n.c).map(n => ({ p: n.p, s: n.s, d: n.d })), notes: edClone(edMel()), chn: edChn().map(n => ({ p: n.p, v: n.v, s: n.s, d: n.d })), bas: edBas().map(n => ({ p: n.p, v: n.v, s: n.s, d: n.d })) };
-  let r = null; try { r = await api('/api/ask', rq, 6000); } catch (e) { } if (!r || !r.ok) return say(r && r.error ? r.error : 'Mac の Claude に届きませんでした。このチャットに直接書いてください', 'ng');
-  $('#edText').value = ''; edWait(id); }
+  const t = $('#edText').value.trim(); if (!t) { $('#edText').focus(); return toast('頼みたい事・聞きたい事を書いてください'); }
+  const id = newId('q'), rq = { id, at: localIso(), text: t, voice: VC.name || undefined, title: ED.ph.title || ED.ph.memo || '', phrase: ED.ph.id, bpm: +$('#edBpm').value, bars: ED.bars, key: edKey(), prog: edProg(), cycle: ED.cyc.on ? [ED.cyc.a, ED.cyc.b] : null, sel: [...ED.sel].filter(n => !n.c).map(n => edMel().indexOf(n)), selChord: [...ED.sel].filter(n => n.c).map(n => ({ p: n.p, s: n.s, d: n.d })), notes: edClone(edMel()), chn: edChn().map(n => ({ p: n.p, v: n.v, s: n.s, d: n.d })), bas: edBas().map(n => ({ p: n.p, v: n.v, s: n.s, d: n.d })) };
+  VC.name = null; $('#edText').value = ''; const me = { id, at: rq.at, text: t, phrase: rq.phrase, title: rq.title, state: 'wait', local: 1 }; CT.list.push(me); ctDraw(true);
+  let r = null; try { r = await api('/api/ask', rq, 6000); } catch (e) { }
+  if (!r || !r.ok) { me.state = 'fail'; me.say = r && r.error ? r.error : 'Mac の Claude に届きませんでした。もう一度送ってください'; if (!$('#edText').value) $('#edText').value = t; ctDraw(true); return; }
+  me.local = 0; edWait(id); }
 function edApply(a) {          // a＝{notes, chn/prog, bars, key}：ある物だけ入れ替える。1回の⌘Zで戻る
   if (!(a.notes && a.notes.length) && !a.prog && !a.chn && !a.bas) return; edPush(); if (a.key) ED.key = a.key; if (a.bars && a.bars !== ED.bars) { ED.bars = a.bars; edBarsSel(); edView(); }
   const old = new Set(edMel().map(n => `${n.p}@${n.s.toFixed(2)}/${n.d.toFixed(2)}`)), mel = a.notes && a.notes.length ? edClone(a.notes.map(n => ({ ...n, c: 0 }))) : edMel(), chn = a.chn ? edClone(a.chn.map(n => ({ ...n, c: 1 }))) : a.prog ? edFromProg(a.prog) : edChn(); ED.notes = [...(a.clear ? [] : mel), ...chn, ...(a.bas ? edClone(a.bas.map(n => ({ ...n, c: 2 }))) : edBas())]; if (a.notes && a.notes.length) ED.takes = [];
   if (a.prog || a.chn) { $('#edCho').checked = true; edFlash(0, ED.bars); } ED.sel = new Set(a.notes && a.notes.length ? edMel().filter(n => !old.has(`${n.p}@${n.s.toFixed(2)}/${n.d.toFixed(2)}`)) : []); edFit(); edSync();
 }
 function edWait(id) {
-  const say = (m, c = '') => { $('#edSay').textContent = m; $('#edSay').className = c; }; ED.ask = id; edKeep(); const t0 = Date.now(); say('Claude に送りました…', 'wt');
-  const loop = async () => { if (ED.ask !== id) return; let a = null; try { a = await api('/api/ask?id=' + id, undefined, 5000); } catch (e) { } if (ED.ask !== id) return; if (a && a.state === 'done') { ED.ask = null; edApply(a); say('Claude：' + (a.say || '整えました') + '（戻す＝⌘Z）', 'okm'); toast('整えたものが入りました'); return; } const s = Math.round((Date.now() - t0) / 1000); say(a && a.state === 'seen' ? `Claude が見ています… ${s}秒` : s > 60 ? `まだ見ていないようです（${s}秒）。チャットに「見て」と送ると早いです` : `Claude に送りました… ${s}秒`, 'wt'); setTimeout(loop, 1500); }; setTimeout(loop, 1500);
+  if (!ED.asks.includes(id)) ED.asks.push(id); edKeep(); const ph = ED.ph;
+  const loop = async () => { const live = () => ED.ph === ph && ED.asks.includes(id); if (!live()) return; let a = null; try { a = await api('/api/ask?id=' + id, undefined, 5000); } catch (e) { } if (!live()) return; if (a && a.state === 'done' && !(ED.drag || ED.box || ED.rec)) { ED.asks = ED.asks.filter(x => x !== id); const has = a.notes && a.notes.length || a.prog || a.chn || a.bas; edApply(a); edKeep(); ctPull(true); toast(has ? '整えたものが入りました（戻す＝⌘Z）' : 'Claude から返事が来ました'); return; } setTimeout(loop, 1500); }; setTimeout(loop, 1200);
 }
+// 右側の欄：これまでのやり取りは Mac に残っているので、閉じても・開き直しても全部出る
+function ctOpened() { $('#ed').classList.toggle('fold', localStorage.getItem('ctFold') === '1'); CT.sig = ''; ctDraw(true); ctPull(true); }
+async function ctPull(end) {
+  if (CT.busy || !edOpenNow() || document.hidden && !end) return; CT.busy = true;
+  try { const l = await api('/api/ask?list=1', undefined, 5000); if (Array.isArray(l)) { const ids = new Set(l.map(x => x.id)); CT.list = [...l, ...CT.list.filter(x => (x.local || x.state === 'fail') && !ids.has(x.id))]; CT.err = ''; } else CT.err = l && l.error || 'Mac のメロディー帳につながっていません'; } catch (e) { CT.err = 'Mac のメロディー帳につながっていません'; } finally { CT.busy = false; }
+  $('#ed').classList.toggle('noct', !!CT.err && !CT.list.length); ctDraw(end);
+}
+const ctWait = x => { const s = Math.max(0, Math.round((Date.now() - new Date(x.at)) / 1000)), t = s < 60 ? s + '秒' : Math.floor(s / 60) + '分' + (s % 60) + '秒'; return x.state === 'seen' ? `Claude が見ています…（${t}）` : s > 90 ? `まだ見ていません（${t}）。Claude のアプリが閉じているか、別の作業中です。アプリのチャットに「見て」と送ると早いです` : `送りました…（${t}）`; };
+function ctDraw(end) {
+  const L = $('#ctLog'); if (!L || !ED.ph) return; const sig = ED.ph.id + CT.err + CT.list.map(x => x.id + x.state + (x.say || '')).join('|');
+  if (sig === CT.sig) { for (const e of L.querySelectorAll('.wt')) { const x = CT.list.find(q => q.id === e.dataset.id); if (x) e.textContent = ctWait(x); } return; }
+  const low = end || !CT.sig || L.scrollHeight - L.scrollTop - L.clientHeight < 60; CT.sig = sig; L.innerHTML = '';
+  const add = (c, t, id) => { const d = document.createElement('div'); d.className = c; d.textContent = t; if (id) d.dataset.id = id; L.appendChild(d); return d; };
+  if (!CT.list.length) add('cte', CT.err || 'ここに書くと、Claude がいまの音を見て返事をします。返事はここに残ります。音の返事は、左の画面にも入ります。');
+  let last = null; for (const x of CT.list) {
+    const mine = x.phrase === ED.ph.id, old = mine ? '' : ' old'; if (x.phrase !== last) { last = x.phrase; add('ctd', mine ? 'いまのメロディー' : 'ほかのメロディー：' + (x.title || '名前なし') + '（' + x.at.slice(5, 10).replace('-', '/') + ' ' + x.at.slice(11, 16) + '）'); }
+    if (x.text) add('ctm me' + old, x.text);
+    if (x.state === 'done') { const b = add('ctm cl' + old, x.say || '整えました'); if (x.has && mine) { const k = document.createElement('button'); k.textContent = 'この形を画面に入れる'; k.onclick = async () => { k.blur(); let a = null; try { a = await api('/api/ask?id=' + x.id, undefined, 5000); } catch (e) { } if (a && a.state === 'done') { edApply(a); toast('入れました（戻す＝⌘Z）'); } else toast('読み込めませんでした'); }; b.appendChild(k); } }
+    else if (x.state === 'fail') add('ctm cl ng', x.say); else add('ctm cl wt', ctWait(x), x.id);
+  }
+  if (low) L.scrollTop = L.scrollHeight;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ctPull(true); });
+let ctN = 0; setInterval(() => { if (!edOpenNow()) return; if (CT.list.some(x => x.state === 'wait' || x.state === 'seen')) { ctDraw(); if (++ctN % 2 === 0) ctPull(); } else if (++ctN % 6 === 0) ctPull(); }, 1000);
+// ---- 声で頼む：⌘D で話し始め、もう一度 ⌘D で文字にして送る。文字にするのはこの Mac の中だけ
+const VC = { st: '', mr: null, buf: [], blob: null, stream: null, name: null, t0: 0, no: false };
+const vcLocal = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+async function vcPost(q, blob, ms) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { return await (await fetch((vcLocal ? '' : 'http://127.0.0.1:8765') + '/api/voice' + q, { method: 'POST', body: blob, headers: { 'Content-Type': blob.type || 'audio/webm' }, signal: c.signal, ...(vcLocal ? {} : { targetAddressSpace: 'loopback' }) })).json(); } finally { clearTimeout(t); } }
+function vcUI(t, st) { const L = $('#ctLog'), low = L.scrollHeight - L.scrollTop - L.clientHeight < 60; if (low) requestAnimationFrame(() => { L.scrollTop = L.scrollHeight; }); VC.st = st; $('#vcBar').hidden = !t; $('#vcT').textContent = t || ''; $('#vcBar i').hidden = st !== 'rec'; $('#vcL').hidden = st !== 'rec'; const b = $('#vcB'); b.classList.toggle('on', st === 'rec'); b.textContent = st === 'rec' ? '■ 話し終わった ⌘D' : VC.blob && !st ? '↻ もう一度文字にする' : '● 声で話す ⌘D'; }
+const vcDuck = v => { if (window.MASTER && ctx) MASTER.gain.setTargetAtTime(v, ctx.currentTime, 0.05); };
+function vcToggle() { if (VC.st === 'rec') { VC.mr.stop(); return; } if (VC.st) return; if (VC.blob) return vcRead(); vcStart(); }
+async function vcStart() {
+  if (ED.rec) return toast('いまは弾き直しの録音中です'); if ($('#ed').classList.contains('fold')) $('#ctOpen').click(); vcUI('マイクを開いています…', 'open');
+  try { VC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { return vcUI(e && e.name === 'NotAllowedError' ? 'マイクが許可されていません。画面の上のアドレスの左のマークを押して、マイクを「許可」にしてください' : 'マイクが見つかりません', ''); }
+  vcPost('?warm=1', new Blob(['1'], { type: 'text/plain' }), 5000).catch(() => { });
+  const type = ['audio/webm;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)), mr = VC.mr = new MediaRecorder(VC.stream, type ? { mimeType: type } : {}); VC.buf = []; VC.no = false; VC.t0 = performance.now();
+  mr.ondataavailable = e => { if (e.data && e.data.size) VC.buf.push(e.data); };
+  mr.onstop = () => { for (const t of VC.stream.getTracks()) t.stop(); vcDuck(0.9); const sec = (performance.now() - VC.t0) / 1000; if (VC.no || sec < 0.5) { VC.blob = null; return vcUI('', ''); } VC.blob = new Blob(VC.buf, { type: (mr.mimeType || 'audio/webm').split(';')[0] }); vcRead(); };
+  for (const t of VC.stream.getTracks()) t.onended = () => { if (mr.state === 'recording') mr.stop(); };
+  mr.start(500); vcDuck(0.2); audio(); const an = ctx.createAnalyser(); an.fftSize = 1024; const src = ctx.createMediaStreamSource(VC.stream); src.connect(an); const d = new Float32Array(an.fftSize);
+  vcUI('話してください', 'rec'); const tick = () => { if (VC.mr !== mr || mr.state !== 'recording') { src.disconnect(); return; } an.getFloatTimeDomainData(d); const r = Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length), s = Math.floor((performance.now() - VC.t0) / 1000); $('#vcL u').style.width = Math.min(100, Math.round(100 * Math.sqrt(r * 6))) + '%'; $('#vcT').textContent = `聞いています ${s}秒　⌘D で送る／Esc でやめる`; if (s >= 180) { mr.stop(); return; } setTimeout(tick, 80); }; tick();
+}
+async function vcRead() {
+  vcUI('文字にしています…', 'read'); let r = null; try { r = await vcPost('', VC.blob, 120000); } catch (e) { }
+  if (!r || !r.ok) return vcUI((r && r.error || 'Mac のメロディー帳に届きませんでした') + '。声はこの画面に残っています', '');
+  VC.blob = null; vcUI('', ''); if (!r.text) return vcUI('声が聞き取れませんでした。もう一度 ⌘D で話してください', '');
+  const b = $('#edText'); b.value = (b.value.trim() ? b.value.trim() + '\n' : '') + r.text; VC.name = r.voice; if (ED.ph) edAsk();
+}
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && VC.st === 'rec') { VC.no = true; VC.mr.stop(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'd') { e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; if (edOpenNow()) vcToggle(); else toast('声で頼むのは、「整える」で開いた画面で使えます'); }
+}, true);
 function edInit() {
   const cv = $('#edRoll'), at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let last = [0, 0, 0];
   const add = (x, y, drag) => { const G = edGeo(), g = ED.grid || 0.25, s = Math.max(0, Math.floor(G.B(x) / g + 1e-6) * g), p = G.P(y); if (s >= edTotal() || p < ED.lo || p > ED.hi) return; edPush(); const n = { p, s, d: ED.lastD || g, v: 92 }; ED.notes.push(n); ED.sel = new Set([n]); edTone(p); if (drag) ED.drag = { k: 'note', part: 'end', x, y, base: new Map([[n, { ...n }]]), ref: { ...n }, moved: true, p, add: true }; edSync(); };
@@ -184,7 +239,7 @@ function edInit() {
   const on = (id, f) => { $(id).onclick = e => { f(e); $(id).blur(); }; };
   on('#edPlay', () => { if (T.on && T.mode === 'edit' && !ED.rec) edStop(); else { if (T.on) edStop(); edStart(false); } }); on('#edRec', () => { if (T.on && T.mode === 'edit' && ED.rec) edStop(); else { if (T.on) edStop(); edStart(true); } }); on('#edTop', () => { ED.head = ED.cyc.on ? ED.cyc.a : 0; edRestart(); edDraw(); }); on('#edCyc', () => { ED.cyc.on = !ED.cyc.on; edRestart(); edSync(); });
   on('#edRep_', () => { ED.mode = 'rep'; edUI(); }); on('#edOv_', () => { ED.mode = 'ov'; edUI(); }); on('#tPtr', () => { ED.tool = 'ptr'; edUI(); }); on('#tPen', () => { ED.tool = 'pen'; edUI(); }); on('#tEra', () => { ED.tool = 'era'; edUI(); });
-  on('#edDel', edDelete); on('#edDup', () => edRepeat(1)); on('#edDup4', () => edRepeat(3)); on('#edCopy', () => edCopy()); on('#edPaste', () => edPaste()); on('#edQ', edQuant); on('#edLeg', edLegato); on('#edUndo', () => edStep(ED.undo, ED.redo)); on('#edRedo', () => edStep(ED.redo, ED.undo)); on('#edZi', () => { edView(null, ED.vw / 1.6); edDraw(); }); on('#edZo', () => { edView(null, ED.vw * 1.6); edDraw(); }); on('#edSend', edAsk); on('#edBasB', edToBass); on('#edChoB', e => { const r = $('#edChoB').getBoundingClientRect(); edSug([r.left, r.bottom + 4]); });
+  on('#edDel', edDelete); on('#edDup', () => edRepeat(1)); on('#edDup4', () => edRepeat(3)); on('#edCopy', () => edCopy()); on('#edPaste', () => edPaste()); on('#edQ', edQuant); on('#edLeg', edLegato); on('#edUndo', () => edStep(ED.undo, ED.redo)); on('#edRedo', () => edStep(ED.redo, ED.undo)); on('#edZi', () => { edView(null, ED.vw / 1.6); edDraw(); }); on('#edZo', () => { edView(null, ED.vw * 1.6); edDraw(); }); on('#edSend', edAsk); on('#vcB', vcToggle); const fold = v => { localStorage.setItem('ctFold', v ? '1' : ''); $('#ed').classList.toggle('fold', v); edDraw(); }; on('#ctX', () => fold(true)); on('#ctOpen', () => { fold(false); $('#ctLog').scrollTop = 1e9; }); on('#edBasB', edToBass); on('#edChoB', e => { const r = $('#edChoB').getBoundingClientRect(); edSug([r.left, r.bottom + 4]); });
   $('#edText').addEventListener('input', () => { clearTimeout(ED.kt); ED.kt = setTimeout(edKeep, 400); });
   $('#edText').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) { e.preventDefault(); edAsk(); } });
   for (const [k, v] of Object.entries(SNDS)) $('#edSnd').add(new Option(v, k)); $('#edSnd').value = P.snd; $('#edSnd').onchange = () => { $('#snd').value = $('#edSnd').value; $('#snd').onchange(); $('#edSnd').blur(); };
@@ -194,7 +249,7 @@ function edInit() {
   ED.saveNow = () => save(false); on('#edFin', () => save(false, true)); on('#edSave', () => save(false)); on('#edNew', () => save(true)); on('#edX', () => { if ((ED.undo.length || ED.dirty) && !ED.sure) { ED.sure = true; $('#edX').textContent = '保存せずに閉じる'; setTimeout(() => { ED.sure = false; $('#edX').textContent = '閉じる'; }, 3000); return; } ED.sure = false; $('#edX').textContent = '閉じる'; edClose(); });
   window.addEventListener('keydown', e => {
     if (!edOpenNow() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') return; const k = e.key, l = k.toLowerCase(), m = e.metaKey || e.ctrlKey, g = ED.grid || 0.25; let hit = true;
-    if (k === ' ') $('#edPlay').click(); else if (m && l === 'z') (e.shiftKey ? $('#edRedo') : $('#edUndo')).click(); else if (m && l === 'a') { ED.sel = new Set(ED.notes); edUI(); edDraw(); } else if (m && l === 'c') edCopy(); else if (m && l === 'x') edCopy(true); else if (m && l === 'v') edPaste(); else if (m && (l === 'r' || l === 'd')) edRepeat(1); else if (m && l === 'u') edCycSel(); else if (m && l === 's') $('#edSave').click(); else if (m && k === 'ArrowRight') $('#edZi').click(); else if (m && k === 'ArrowLeft') $('#edZo').click();
+    if (k === ' ') $('#edPlay').click(); else if (m && l === 'z') (e.shiftKey ? $('#edRedo') : $('#edUndo')).click(); else if (m && l === 'a') { ED.sel = new Set(ED.notes); edUI(); edDraw(); } else if (m && l === 'c') edCopy(); else if (m && l === 'x') edCopy(true); else if (m && l === 'v') edPaste(); else if (m && l === 'r') edRepeat(1); else if (m && l === 'u') edCycSel(); else if (m && l === 's') $('#edSave').click(); else if (m && k === 'ArrowRight') $('#edZi').click(); else if (m && k === 'ArrowLeft') $('#edZo').click();
     else if (m) hit = false; else if (k === 'Backspace' || k === 'Delete') edDelete(); else if (l === 'r') $('#edRec').click(); else if (l === 'c') $('#edCyc').click(); else if (l === 'q') edQuant(); else if (l === 't') { ED.tool = { ptr: 'pen', pen: 'era', era: 'ptr' }[ED.tool]; edUI(); } else if (k === 'Enter') $('#edTop').click(); else if (k === 'Escape') { edMenu(null); ED.sel.clear(); edUI(); edDraw(); }
     else if (k === 'ArrowUp') edMove(0, e.shiftKey ? 12 : 1); else if (k === 'ArrowDown') edMove(0, e.shiftKey ? -12 : -1); else if (e.altKey && k === 'ArrowLeft') edMove(-g, 0); else if (e.altKey && k === 'ArrowRight') edMove(g, 0); else if (k === 'ArrowRight' || k === 'ArrowLeft') { const d = k === 'ArrowRight' ? 1 : -1, i = ED.sel.size ? ED.notes.indexOf([...ED.sel][ED.sel.size - 1]) + d : 0, n = ED.notes[Math.max(0, Math.min(ED.notes.length - 1, i))]; if (n) { if (!e.shiftKey) ED.sel.clear(); ED.sel.add(n); edTone(n.p, n.v); edUI(); edDraw(); } } else hit = false;
     if (hit) { e.preventDefault(); e.stopPropagation(); }
@@ -209,7 +264,7 @@ async function pollInbox() {
 }
 // 新しい版が出たら、自分で新しくなる（弾いている・鳴らしている間は待つ。直している途中の物は控えから戻す）
 let ver0 = window.VER || null;
-async function pollVer() { try { const v = (await (await fetch('version.txt?' + Date.now(), { cache: 'no-store' })).text()).trim(); if (!/^[\w.-]{4,40}$/.test(v)) return; if (!ver0) { ver0 = v; return; } if (v === ver0 || T.on || pressed.size || ED.drag || ED.box || pendingKeys().length || document.activeElement === $('#edText')) return; if (edOpenNow()) edKeep(); sessionStorage.setItem('autoNew', '1'); location.replace(location.pathname + '?v=' + v); } catch (e) { } }
+async function pollVer() { try { const v = (await (await fetch('version.txt?' + Date.now(), { cache: 'no-store' })).text()).trim(); if (!/^[\w.-]{4,40}$/.test(v)) return; if (!ver0) { ver0 = v; return; } if (v === ver0 || VC.st || VC.blob || T.on || pressed.size || ED.drag || ED.box || pendingKeys().length || document.activeElement === $('#edText')) return; if (edOpenNow()) edKeep(); sessionStorage.setItem('autoNew', '1'); location.replace(location.pathname + '?v=' + v); } catch (e) { } }
 setInterval(pollVer, 8000); setTimeout(pollVer, 1500);
 edInit(); { const nw = sessionStorage.getItem('autoNew'); sessionStorage.removeItem('autoNew'); if (edRestore()) toast(nw ? '新しい版になりました（続きから直せます）' : '直していた途中から開きました'); else if (nw) toast('新しい版になりました'); }
 setTimeout(pollInbox, 2500); setInterval(pollInbox, 5000);
