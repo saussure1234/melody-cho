@@ -48,9 +48,9 @@ const lbCur = () => LB.part < 0 ? P.snd : ED.snd[LB.part] || (LB.part === 0 ? P.
 const lbAll = () => [...Object.entries(SNDS).map(([k, n]) => ({ tok: k, name: n, cat: 'いつでも鳴る音', tags: ['スマホでも鳴る'] })), ...LB.list.map(x => ({ tok: sndTok(x), name: x.name, cat: x.cat, tags: x.tags, id: x.id }))];
 function lbRows() { const A = lbAll(), q = LB.q.trim().toLowerCase(), by = new Map(A.map(x => [x.tok, x])); if (q) return A.filter(x => { const t = (x.name + ' ' + x.cat + ' ' + (x.tags || []).join(' ')).toLowerCase(); return q.split(/\s+/).every(w => t.includes(w)); }); if (LB.cat === '★ お気に入り') return lbFav().map(t => by.get(t)).filter(Boolean); if (LB.cat === '最近') return lbRec().map(t => by.get(t)).filter(Boolean); return A.filter(x => x.cat === LB.cat); }
 function lbDraw() {
-  $('#lbP').textContent = LBPART[LB.part]; $('#lbNow').textContent = sndName(lbCur() || (LB.part === 1 ? 'ep' : 'bass')) + (lbCur() ? '' : '（いつもの音）'); const cs = ['★ お気に入り', '最近', ...LB.cats, 'いつでも鳴る音'], C = $('#lbC'), S = $('#lbS'), top = S.scrollTop; C.innerHTML = ''; S.innerHTML = '';
+  $('#lbP').textContent = LBPART[LB.part]; $('#lbNow').textContent = sndName(lbCur() || (LB.part === 1 ? 'ep' : 'bass')) + ''; const cs = ['★ お気に入り', '最近', ...LB.cats, 'いつでも鳴る音'], C = $('#lbC'), S = $('#lbS'), top = S.scrollTop; C.innerHTML = ''; S.innerHTML = '';
   for (const c of cs) { const b = document.createElement('div'); b.className = 'lbc' + (!LB.q && c === LB.cat ? ' on' : ''); b.textContent = c; const n = c === '★ お気に入り' ? lbFav().length : c === '最近' ? lbRec().length : lbAll().filter(x => x.cat === c).length, i = document.createElement('i'); i.textContent = n || ''; b.appendChild(i); b.onclick = () => { LB.cat = c; LB.q = ''; $('#lbQ').value = ''; lbDraw(); S.scrollTop = 0; }; C.appendChild(b); }
-  const R = lbRows(), cur = lbCur(), F_ = lbFav(); if (!R.length) { const d = document.createElement('div'); d.className = 'lbe'; d.textContent = LB.st !== 2 && sndMac() ? 'ロジックの音を読み込んでいます…（Mac の「メロディー帳」が動いていないと出ません）' : !sndMac() ? 'ロジックの音は、Mac の Chrome で開いた時に使えます' : LB.cat === '★ お気に入り' ? '音の右の ☆ を押すと、ここに集まります' : LB.cat === '最近' ? '選んだ音が、ここに並びます' : '見つかりません'; S.appendChild(d); }
+  const R = lbRows(), cur = lbCur(), F_ = lbFav(); if (!R.length) { const d = document.createElement('div'); d.className = 'lbe'; d.textContent = LB.st !== 2 && sndMac() ? '読み込んでいます…（Mac のメロディー帳が動いている時だけ出ます）' : !sndMac() ? 'ロジックの音は、Mac の Chrome で開いた時に使えます' : LB.cat === '★ お気に入り' ? 'まだありません' : LB.cat === '最近' ? 'まだありません' : '見つかりません'; S.appendChild(d); }
   for (const x of R) { const d = document.createElement('div'); d.className = 'lbs' + (x.tok === cur ? ' on' : ''); d.tabIndex = 0; d.dataset.tok = x.tok; const n = document.createElement('b'); n.textContent = x.name; const t = document.createElement('span'); t.textContent = (LB.q ? x.cat + '　' : '') + (x.tags || []).join('・'); const f = document.createElement('u'); f.textContent = F_.includes(x.tok) ? '★' : '☆'; f.className = F_.includes(x.tok) ? 'on' : ''; f.onclick = e => { e.stopPropagation(); const L = lbFav(), on = L.includes(x.tok); localStorage.setItem('sndFav', JSON.stringify(on ? L.filter(y => y !== x.tok) : [x.tok, ...L])); lbDraw(); }; d.append(n, t, f); d.onclick = () => lbPick(x.tok, d); S.appendChild(d); }
   S.scrollTop = top;
 }
@@ -59,7 +59,7 @@ async function lbPick(tok, el) {
   const my = ++lbSeq, q = sndP(tok); audio(); if (ctx.state !== 'running') ctx.resume(); if (LB.part < 0) setPlan({ snd: tok }); else { ED.snd[LB.part] = tok; ED.sd = true; edKeep(); if (LB.part === 0) setPlan({ snd: tok }); }
   localStorage.setItem('sndRec', JSON.stringify([tok, ...lbRec().filter(x => x !== tok)].slice(0, 16))); se('snd', { part: LB.part, name: sndName(tok) });
   for (const e of document.querySelectorAll('.lbs')) e.classList.toggle('on', e.dataset.tok === tok); $('#lbNow').textContent = sndName(tok); sndLabels(); if (el) { el.focus({ preventScroll: true }); el.classList.add('ld'); }
-  const ok = q ? await smLoad(q.id) : true; if (el) el.classList.remove('ld'); if (!ok) { toast('この音を読み込めませんでした（Mac の「メロディー帳」が動いているか確かめてください）'); return; } if (my === lbSeq && !(T.on && T.mode !== 'play') && !pressed.size) lbDemo(tok);
+  const ok = q ? await smLoad(q.id) : true; if (el) el.classList.remove('ld'); if (!ok) { toast('この音を読み込めません'); return; } if (my === lbSeq && !(T.on && T.mode !== 'play') && !pressed.size) lbDemo(tok);
 }
 let lbG = null;
 function lbDemo(tok) {          // 選んだ音で少しだけ鳴らす：いま直しているメロディーがあれば、その頭の2小節
@@ -110,18 +110,18 @@ async function seEnd(auto) {
   if (!SE.on) return; if (T.on && (T.mode === 'rec' || T.mode === 'edit')) { if (T.mode === 'rec') stopAll(true); else edStop(); }
   const sid = SE.sid, dur = seNow(); se('end', { auto: !!auto }); SE.on = false; const mr = SE.mr; SE.mr = null; const nev = SE.ev; SE.ev = nev; seEvents();
   if (mr && mr.state !== 'inactive') await new Promise(r => { const p = mr.onstop; mr.onstop = () => { if (p) p(); setTimeout(r, 60); }; mr.stop(); setTimeout(r, 2500); }); if (SE.stream) for (const t of SE.stream.getTracks()) { t.onended = null; t.stop(); } SE.stream = null; SE.mic = '';
-  await sePut(sid, 'z', new Blob([JSON.stringify({ dur, at: localIso(), auto: !!auto })], { type: 'application/json' })); localStorage.removeItem('seOpen'); seUI(); toast(auto ? 'しばらく音が無かったので、セッションを終わりにして Claude に渡しました' : 'Claude に渡しました。聞き直して、良かった所をまとめます'); SEL.unshift({ sid, at: localIso(), dur, state: 'wait' }); seList();
+  await sePut(sid, 'z', new Blob([JSON.stringify({ dur, at: localIso(), auto: !!auto })], { type: 'application/json' })); localStorage.removeItem('seOpen'); seUI(); toast('Claude に渡しました'); SEL.unshift({ sid, at: localIso(), dur, state: 'wait' }); seList();
 }
 function seChip() {          // 画面の上：まとめ中／できた
   const b = $('#seW'); if (!b) return; const w = SEL.find(x => x.state !== 'done'), seen = localStorage.getItem('seSeen') || '', d = SEL.find(x => x.state === 'done'); if (SE.on || !w && (!d || d.sid <= seen)) { b.hidden = true; return; }
-  b.hidden = false; b.classList.toggle('done', !w); b.textContent = w ? (w.state === 'seen' ? 'Claude が聞き直しています… ' : 'Claude に渡しました… ') + mmss(Math.max(0, (Date.now() - new Date(w.at)) / 1000)) : `セッションのまとめができました（${(d.items || []).length}本）→ 見る`;
+  b.hidden = false; b.classList.toggle('done', !w); b.textContent = w ? (w.state === 'seen' ? 'Claude が聞いています ' : 'Claude に渡しました ') + mmss(Math.max(0, (Date.now() - new Date(w.at)) / 1000)) : (d.items || []).length ? `まとめ ${d.items.length}本` : 'Claude から返事';
 }
-function seSee() { if (edOpenNow()) return toast('整える画面を閉じると、「弾く」の下に出ています'); if (curTab !== 'play') document.querySelector('nav [data-tab=play]').click(); const d = SEL.find(x => x.state === 'done'); if (d && !SEL.some(x => x.state !== 'done')) localStorage.setItem('seSeen', d.sid); seChip(); requestAnimationFrame(() => $('#sess').scrollIntoView({ behavior: 'smooth', block: 'start' })); }
+function seSee() { if (edOpenNow()) return toast('整える画面を閉じると見られます'); if (curTab !== 'play') document.querySelector('nav [data-tab=play]').click(); const d = SEL.find(x => x.state === 'done'); if (d && !SEL.some(x => x.state !== 'done')) localStorage.setItem('seSeen', d.sid); seChip(); requestAnimationFrame(() => $('#sess').scrollIntoView({ behavior: 'smooth', block: 'start' })); }
 function seUI() {
-  const p = $('#sePill'); if (!p) return; p.hidden = !SE.on; $('#seGo').hidden = SE.on || !seCan(); $('#seVo').checked = localStorage.getItem('seVoice') !== '0'; $('#seVoW').hidden = !seCan(); $('#seHint').hidden = !seCan(); if (!SE.on) return;
-  $('#seT').textContent = 'セッション ' + mmss(seNow() / 1000); const m = { on: '声も録っています', open: 'マイクを開いています…', off: '声は録っていません', deny: '声は録れていません（マイクの許可なし）', none: '声は録れていません（マイクなし）', lost: 'マイクが外れました。つなぎ直しています…' }[SE.mic] || ''; $('#seM').textContent = SE.bad > 3 ? '控えは画面の中に残っています（Mac に届いていません）' : m; $('#seM').className = /録れて|外れ|届いて/.test($('#seM').textContent) ? 'ng' : ''; $('#seL').hidden = SE.mic !== 'on'; p.title = SE.micName || '';
+  const p = $('#sePill'); if (!p) return; p.hidden = !SE.on; $('#seGo').hidden = SE.on || !seCan(); $('#seVo').checked = localStorage.getItem('seVoice') !== '0'; $('#seVoW').hidden = !seCan(); if (!SE.on) return;
+  $('#seT').textContent = mmss(seNow() / 1000); const m = { on: '', open: 'マイク…', off: '声なし', deny: '声は録れていません（マイクの許可なし）', none: '声は録れていません（マイクなし）', lost: 'マイクが外れました' }[SE.mic] || ''; $('#seM').textContent = SE.bad > 3 ? 'Mac に届いていません（控えあり）' : m; $('#seM').className = /録れて|外れ|届いて/.test($('#seM').textContent) ? 'ng' : ''; $('#seL').hidden = SE.mic !== 'on'; p.title = SE.micName || '';
 }
-setInterval(() => { seChip(); if (SE.on) { seUI(); if (T.on || pressed.size) SE.last = performance.now(); if (performance.now() - SE.last > 8 * 60000) seEnd(true); } }, 1000);
+setInterval(() => { seChip(); if (!T.on && !SE.on) dkAuto(); if (SE.on) { seUI(); if (T.on || pressed.size) SE.last = performance.now(); if (performance.now() - SE.last > 8 * 60000) seEnd(true); } }, 1000);
 setInterval(() => { if (SE.on) seEvents(); seFlush(); }, 3000);
 // ---- Claude がまとめた物（弾く画面の下に出る）
 let SEL = [], seSig = '';
@@ -132,16 +132,71 @@ async function seList() {
   const box = $('#sess'); if (!box) return; const L = SEL.slice(0, 6), sig = JSON.stringify(L.map(x => [x.sid, x.state, (x.items || []).length, (x.items || []).map(i => !!LIB.find(p => p.id === i.id))])); if (sig === seSig) { for (const x of L) { const e = box.querySelector(`[data-w="${x.sid}"]`); if (e) e.textContent = seWaitT(x); } return; }
   if (L.some(x => x.state === 'done' && (x.items || []).some(i => !LIB.find(p => p.id === i.id))) && !seList.b) { seList.b = true; try { await api('/api/inbox', undefined, 6000); await loadLib(); } catch (e) { } setTimeout(() => { seList.b = false; }, 8000); }
   const was = seSig, wasDone = was && was !== '[]' ? JSON.parse(was).filter(x => x[1] === 'done').map(x => x[0]) : null; seSig = JSON.stringify(L.map(x => [x.sid, x.state, (x.items || []).length, (x.items || []).map(i => !!LIB.find(p => p.id === i.id))])); box.innerHTML = ''; box.hidden = !L.length; if (!L.length) return;
-  const h = document.createElement('div'); h.className = 'seh'; h.textContent = 'セッションのまとめ'; box.appendChild(h);
+  const h = document.createElement('div'); h.className = 'seh'; h.textContent = 'まとめ'; box.appendChild(h);
   L.forEach((x, k) => {
-    const d = document.createElement('details'); d.className = 'ses'; d.open = k === 0 || x.state !== 'done'; const s = document.createElement('summary'), t = new Date(x.at); s.textContent = `${t.getMonth() + 1}/${t.getDate()} ${pad2(t.getHours())}:${pad2(t.getMinutes())}　${mmss((x.dur || 0) / 1000)}` + (x.state === 'done' ? `　${(x.items || []).length}本` : ''); d.appendChild(s);
+    const d = document.createElement('details'); d.className = 'ses'; d.open = k === 0; const s = document.createElement('summary'), t = new Date(x.at); s.textContent = `${t.getMonth() + 1}/${t.getDate()} ${pad2(t.getHours())}:${pad2(t.getMinutes())}　${mmss((x.dur || 0) / 1000)}` + (x.state === 'done' ? `　${(x.items || []).length}本` : ''); d.appendChild(s);
     if (x.state !== 'done') { const w = document.createElement('div'); w.className = 'sew'; w.dataset.w = x.sid; w.textContent = seWaitT(x); d.appendChild(w); } else {
-      const y = document.createElement('div'); y.className = 'sey'; y.textContent = x.say || ''; d.appendChild(y); const g = document.createElement('div'); g.className = 'seg2'; d.appendChild(g);
-      for (const i of x.items || []) { const c = document.createElement('div'); c.className = 'sei'; const b = document.createElement('div'); b.className = 'sein'; const n = document.createElement('b'); n.textContent = i.title || ''; b.appendChild(n); if (i.quote) { const q = document.createElement('span'); q.className = 'seq'; q.textContent = `${i.at || ''}「${i.quote}」`; b.appendChild(q); } if (i.note) { const q = document.createElement('p'); q.textContent = i.note; b.appendChild(q); } c.appendChild(b); const ph = LIB.find(p => p.id === i.id); if (ph) c.appendChild(card(ph, {})); else { const q = document.createElement('div'); q.className = 'hint show'; q.textContent = '読み込んでいます…（捨てた場合は出ません）'; c.appendChild(q); } g.appendChild(c); }
+      const y = document.createElement('div'); y.className = 'sey'; y.textContent = x.say || ''; d.appendChild(y); if ((x.items || []).length > 1) { const b = document.createElement('button'); b.className = 'go2'; b.textContent = `この${x.items.length}本で続きを弾く`; b.onclick = () => { dkFrom(x, true); dkTop(); }; d.appendChild(b); } const g = document.createElement('div'); g.className = 'seg2'; d.appendChild(g);
+      for (const i of x.items || []) { const ph = LIB.find(p => p.id === i.id); if (ph) { const c = card(ph, { quote: i.quote ? `${i.at || ''}「${i.quote}」` : '' }); if (i.note) c.title = i.note; g.appendChild(c); } }
     } box.appendChild(d);
   });
-  if (wasDone && L.some(x => x.state === 'done' && !wasDone.includes(x.sid))) { toast('Claude がセッションをまとめました'); $('#seDot').hidden = curTab === 'play' && !edOpenNow(); seChip(); }
+  dkAuto();
+  if (wasDone && L.some(x => x.state === 'done' && !wasDone.includes(x.sid))) { toast('Claude から届きました'); $('#seDot').hidden = curTab === 'play' && !edOpenNow(); seChip(); }
 }
-const seWaitT = x => { const s = Math.max(0, Math.round((Date.now() - new Date(x.at)) / 1000)); return x.state === 'seen' ? `Claude が聞き直しています…（${mmss(s)}）` : s > 120 ? `Claude に渡してあります（${mmss(s)}）。Claude のアプリが閉じているか、別の作業中です。開いたら、まとめ始めます` : `Claude に渡しました…（${mmss(s)}）`; };
+const seWaitT = x => { const s = Math.max(0, Math.round((Date.now() - new Date(x.at)) / 1000)); return x.state === 'seen' ? `Claude が聞いています　${mmss(s)}` : s > 120 ? `順番待ち　${mmss(s)}（Claude のアプリを開くと始まります）` : `Claude に渡しました　${mmss(s)}`; };
 // 前のセッションの途中で画面が閉じていたら、終わりの印を付けて渡す
 (async () => { const o = JSON.parse(localStorage.getItem('seOpen') || 'null'); if (o && o.sid) { localStorage.removeItem('seOpen'); await sePut(o.sid, 'z', new Blob([JSON.stringify({ dur: 0, at: localIso(), auto: true, broke: true })], { type: 'application/json' })); } setTimeout(() => { seFlush(); sePull(); lbLoad(); }, 600); })();
+
+// ================= 上＝聞く／下＝弾く =================
+// 上に取れたメロディーを並べ、押した時だけ1回鳴らす（ビートと録音は止めない）。弾いている途中で「今のを取る」と、上に増える
+const DK = Object.assign({ ids: [], i: 0, sid: '' }, (() => { try { return JSON.parse(localStorage.getItem('deck')) || {}; } catch (e) { return {}; } })(), { on: false, g: null, a: 0, len: 0, tm: 0 });
+const dkKeep = () => localStorage.setItem('deck', JSON.stringify({ ids: DK.ids, i: DK.i, sid: DK.sid })), dkPh = () => LIB.find(p => p.id === DK.ids[DK.i]), dkTop = () => { if (curTab !== 'play') document.querySelector('nav [data-tab=play]').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+const dkTempo = () => { const ph = dkPh(); if (!ph || T.on && T.mode === 'rec') return; $('#bpm').value = Math.round(ph.bpm || 124); localStorage.setItem('bpm', $('#bpm').value); };
+function dkFrom(x, force) {          // セッションのまとめを上に並べる（同じセッションで自分が取った物は残す）
+  if (!force && (x.sid || '') <= (DK.sid || '')) return; const n = (x.items || []).map(i => i.id).filter(i => LIB.some(p => p.id === i)); if (!n.length) return;
+  DK.ids = [...n, ...DK.ids.filter(i => !n.includes(i) && (LIB.find(p => p.id === i) || {}).sess0 === x.sid)].slice(0, 9); DK.i = 0; DK.sid = x.sid; dkStop(); dkKeep(); dkTempo(); dkDraw();
+}
+function dkAuto() { const d = SEL.find(x => x.state === 'done' && (x.items || []).length); if (d && !T.on && !SE.on) dkFrom(d); }
+function dkPut(ph) { if (!LIB.some(p => p.id === ph.id)) LIB.unshift(ph); if (!DK.ids.includes(ph.id)) DK.ids = [...DK.ids, ph.id].slice(-9); DK.i = DK.ids.indexOf(ph.id); dkStop(); if (T.on && T.mode === 'play') stopAll(); dkKeep(); dkTempo(); dkDraw(); dkTop(); }
+function dkDraw() {
+  const L = DK.ids.filter(i => LIB.some(p => p.id === i)); if (LIB.length && L.length !== DK.ids.length) { const c = DK.ids[DK.i]; DK.ids = L; DK.i = Math.max(0, L.indexOf(c)); dkKeep(); }
+  $('#dk').hidden = !L.length; if (!L.length) return; const box = $('#dkT'); box.innerHTML = '';
+  DK.ids.forEach((id, i) => { const ph = LIB.find(p => p.id === id); if (!ph) return; const b = document.createElement('button'); b.className = 'dkc' + (i === DK.i ? ' on' : ''); const k = document.createElement('i'), n = document.createElement('span'), x = document.createElement('u'); k.textContent = i + 1; n.textContent = phName(ph); x.textContent = '×'; x.title = '上から外す'; x.onclick = e => { e.stopPropagation(); if (i === DK.i) dkStop(); DK.ids.splice(i, 1); if (DK.i >= i && DK.i) DK.i--; dkKeep(); dkDraw(); }; b.append(k, n, x); b.onclick = () => { b.blur(); if (i === DK.i) dkPlay(); else { dkStop(); DK.i = i; dkKeep(); dkTempo(); dkDraw(); dkPlay(); } }; box.appendChild(b); });
+  dkUI(); dkFrame(true);
+}
+const dkOn = () => DK.on || T.on && T.mode === 'play' && T.tl && T.tl.deck;
+function dkUI() { const b = $('#dkP'); if (b) { const t = dkOn() ? '■ とめる' : '▶ 聞く'; if (b.textContent !== t) b.textContent = t; b.classList.toggle('stop', !!dkOn()); } }
+function dkFrame(force) {          // 上の絵と、いま鳴っている所
+  const ph = dkPh(); if ($('#dk').hidden || !ph) return; const o = dkOn(); if (!o && !force && !dkFrame.was) return; dkFrame.was = o; const tl = tlOf(ph, null, true); let b = null;
+  if (DK.on) b = (ctx.currentTime - (ctx.outputLatency || 0) - DK.a) / SPB; else if (o) b = (ctx.currentTime - (ctx.outputLatency || 0) - T.t0) / SPB; drawRoll($('#dkR'), tl, { scale: ph.key ? scaleOf(ph.key) : null, playhead: b });
+}
+function dkStop() { if (!DK.on) return; DK.on = false; clearTimeout(DK.tm); const g = DK.g; DK.g = null; if (g) { g.gain.setTargetAtTime(0, ctx.currentTime, 0.02); setTimeout(() => g.disconnect(), 300); } dkUI(); dkFrame(true); }
+async function dkPlay(i) {
+  if (i != null) { if (!DK.ids[i]) return; if (i !== DK.i) { dkStop(); if (dkOn()) stopAll(); DK.i = i; dkKeep(); dkTempo(); dkDraw(); } } const ph = dkPh(); if (!ph) return; if (dkOn()) { if (DK.on) dkStop(); else stopAll(); return; }
+  audio(); if (ctx.state !== 'running') ctx.resume(); const S = ph.snd || {}; await sndNeed([S.m || P.snd, S.c, S.b]); if (dkOn() || dkPh() !== ph) return; const tl = tlOf(ph, null, true);
+  if (!(T.on && T.mode === 'rec')) { T.song = false; T._seg = null; stopAll(); setTempo(ph.bpm || 125); startTransport({ ...tl, deck: true }, 'play', false, null); return; }
+  // 録音中：次の拍の区切りから、1回だけ重ねて鳴らす
+  const q = P.mode === 'on' ? 4 : 2, now = (ctx.currentTime + 0.09 - T.t0) / SPB, b = Math.max(0, Math.ceil(now / q) * q), t = DK.a = T.t0 + b * SPB, g = DK.g = ctx.createGain(), at = n => t + Math.max(0, n.s) * SPB, ln = n => Math.max(0.06, n.d * SPB); g.connect(busL); DK.on = true; DK.len = tl.total;
+  for (const n of tl.notes) noteAt(g, 0, S.m || P.snd, n.p, n.v || 90, at(n), ln(n)); for (const n of tl.bas || []) noteAt(g, 2, S.b, n.p, n.v || 90, at(n), ln(n));
+  if (P.mode !== 'on') { const c = ctx.createGain(); c.gain.value = 0.5; c.connect(g); if (tl.chn) for (const n of tl.chn) noteAt(c, 1, S.c, n.p, n.v || 80, at(n), ln(n)); else for (const x of tl.chords) if (CH[x.chord]) pad(c, CH[x.chord].voice, t + x.start * SPB, x.len * SPB); }
+  se('deck', { id: ph.id, title: phName(ph), b: +b.toFixed(2), len: tl.total }); DK.tm = setTimeout(dkStop, (t - ctx.currentTime + tl.total * SPB) * 1000 + 250); dkUI();
+}
+// ---- 今のを取る：弾いたばかりのひとかたまり（間が空いた所から）。ずっとくり返していたら最後の2周
+function dkCut(ns) {
+  const L = ns[ns.length - 1].s, cut = (a, len) => ns.filter(n => n.s >= a - 0.15 && n.s < a + len - 0.15);
+  let i = ns.length - 1; while (i > 0 && (ns.length - i < 3 || ns[i].s - (ns[i - 1].s + ns[i - 1].d) < 2) && L - ns[i - 1].s < 32) i--; const run = { a: ns[i].s, len: L - ns[i].s + 0.5 }; if (run.len < 6.5) return run;          // 間が空いた後のひとかたまりが短ければ、それだけ
+  for (const p of [4, 8, 16]) {
+    const H = []; for (let i = 0; i < ns.length; i++) { const h = ns[i].s; if (h <= L - 2 * p || h - p < ns[0].s - 0.3) continue; const A_ = cut(h - p, p), B_ = cut(h, p); if (B_.length < 3 || A_.length < 3) continue; const m = sim(grid(A_, h - p), grid(B_, h)); if (m >= 0.7) H.push({ h, gap: h - ns[i - 1].s, m }); }
+    if (!H.length) continue; const g = Math.max(...H.map(x => x.gap)), x = H.filter(x => x.gap >= g * 0.85).pop(); return p < 8 ? { a: x.h - p, len: 2 * p } : { a: x.h, len: p };
+  }
+  return run;
+}
+async function dkCap() {
+  const rec = T.on && T.mode === 'rec' && R.take, now = performance.now(); let ns = rec ? takeNotes(R.take, heardBeat()) : RB.map(n => ({ p: n.p, v: n.v, s: n.t / 1000 / SPB, d: (n.d ?? now - n.t) / 1000 / SPB }));
+  ns = ns.filter(n => n.d > 0.05 && n.v >= 20).sort((a, b) => a.s - b.s); if (!rec && ns.length) { const e = ns[ns.length - 1].s - 64; ns = ns.filter(n => n.s > e); } if (ns.length < 2) return toast('まだ弾いていません');
+  const c = dkCut(ns), W = ns.filter(n => n.s >= c.a - 0.15 && n.s < c.a + c.len - 0.15), a = rec ? 2 * Math.floor((c.a + 0.3) / 2) : c.a, end = Math.max(...W.map(n => n.s + Math.min(n.d, 1))) - a, bars = [1, 2, 4, 8, 16].find(b => b * 4 >= end - 0.35) || 16, out = W.map(n => { const s = Math.max(0, n.s - a); return { p: n.p, v: n.v, s: +s.toFixed(4), d: +Math.max(0.05, Math.min(n.d, bars * 4 - s)).toFixed(4) }; }).filter(n => n.s < bars * 4 - 0.05);
+  const bass_ = sndCat(P.snd) === 'ベース', ph = { id: newId('u'), created: localIso(), source: '鍵盤', star: true, bpm: rec ? BPM : bpmVal(), key: nowKey(), prog: null, progName: 'コードなし', beat: P.beat, bars, notes: bass_ ? [] : out, ...(bass_ ? { bas: out, snd: { b: P.snd } } : { snd: { m: P.snd } }), memo: '', rev: 1, ...(rec ? { take: R.take.id, from: +a.toFixed(3) } : {}), ...(SE.on ? { sess0: SE.sid } : {}) };
+  if (rec && P.mode === 'on') { const pr = progFrom(T.tl, a, bars * 4); if (pr.reduce((x, y) => x + y.bars, 0) === bars) { ph.prog = pr; ph.progName = progLabel(pr); } }
+  LIB.unshift(ph); const cur = DK.ids[DK.i]; DK.ids = [...DK.ids, ph.id].slice(-9); DK.i = DK.on && DK.ids.includes(cur) ? DK.ids.indexOf(cur) : DK.ids.length - 1; se('cap', { id: ph.id, from: +a.toFixed(2), bars }); dkKeep(); dkDraw(); const b = $('#dkC'); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 500); const ok = await push(ph); toast(ok ? '取りました' : '画面の中に控えました');
+}
+$('#dkP').onclick = () => { $('#dkP').blur(); dkPlay(); }; $('#dkC').onclick = () => { $('#dkC').blur(); dkCap(); }; $('#dkR').onclick = () => dkPlay(); $('#dkE').onclick = () => { const ph = dkPh(); if (ph) edOpen(ph, () => loadLib()); };

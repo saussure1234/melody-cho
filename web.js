@@ -36,8 +36,8 @@
   }
   async function show() {
     const el = document.querySelector('#where'); if (!el) return;
-    if (!onMac) { el.textContent = '録音はこの機器の中に残ります'; return; }
-    const n = (await all('tomac')).length; el.textContent = st.mac && !n ? '録音はこの画面の中と、Mac のメロディー帳に残ります' : st.mac === false ? `録音はこの画面の中に残ります（Mac のメロディー帳にはまだ届いていません${n ? '：' + n + '件' : ''}）` : '録音はこの画面の中に残ります';
+    if (!onMac) { el.textContent = ''; return; }
+    const n = (await all('tomac')).length; el.textContent = st.mac === false && n ? `Mac に届いていません（${n}件、画面の中に控えあり）` : '';
   }
 
   // ---- MIDI を書く（server.py と同じ形） ----
@@ -92,7 +92,7 @@
   window.addEventListener('DOMContentLoaded', () => {
     const hs = document.querySelector('#humScan'); if (hs) { const h = hs.nextElementSibling; hs.remove(); if (h) h.remove(); }
     const bar = document.querySelector('#lib .bar'), mk = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; bar.appendChild(b); return b; };
-    mk('全部を1つに書き出す', async () => give(JSON.stringify({ melody: 1, phrases: await all('phrases') }), 'メロディー帳_' + new Date().toISOString().slice(0, 10) + '.json', 'application/json'));
+    mk('書き出す', async () => give(JSON.stringify({ melody: 1, phrases: await all('phrases') }), 'メロディー帳_' + new Date().toISOString().slice(0, 10) + '.json', 'application/json'));
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.hidden = true; bar.appendChild(inp);
     mk('読み込む', () => inp.click());
     inp.onchange = async () => { try { const d = JSON.parse(await inp.files[0].text()); let n = 0; for (const ph of d.phrases || []) if (ph && /^[\w-]+$/.test(ph.id || '') && Array.isArray(ph.notes)) { await put(ph); n++; } libDirty = true; await loadLib(); toast(n + ' 本を読み込みました'); setTimeout(flushMac, 0); } catch (e) { toast('読み込めませんでした'); } inp.value = ''; };

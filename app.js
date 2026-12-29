@@ -75,8 +75,8 @@ async function flushPending() {
 function setSaveState(ok, msg) {
   const el = $('#saveSt'); if (!el) return;
   const n = pendingKeys().length;
-  if (ok && !n) { el.className = 'okst'; el.textContent = '保存 OK ' + new Date().toLocaleTimeString('ja-JP'); }
-  else { el.className = 'ngst'; el.textContent = msg || `⚠ 保存先が応答しません。録音はこの画面の中に残っています（${n} 件、つながったら自動で送ります）`; }
+  if (ok && !n) { el.className = 'okst'; el.textContent = ''; }
+  else { el.className = 'ngst'; el.textContent = msg || `Mac に届いていません（${n}件、画面の中に控えあり）`; }
 }
 const progOf = key => PROGS[key].seq.map(([chord, bars]) => ({ chord, bars }));
 function progToChords(prog, off = 0) { const out = []; let b = off; for (const c of prog) { out.push({ chord: c.chord, start: b, len: c.bars * 4 }); b += c.bars * 4; } return out; }
@@ -265,7 +265,7 @@ function startTransport(tl, mode, countIn, card) {
 }
 function stopAll(extract = false) {
   if (!T.on) return;
-  clearInterval(T.timer); se('stop');
+  clearInterval(T.timer); se('stop'); if (typeof dkStop === 'function') dkStop();
   if (T.mode === 'rec') endTake(extract === true);
   const b = T.bus, l = T.lbus, now = ctx.currentTime;
   b.gain.setTargetAtTime(0, now, 0.02); l.gain.setTargetAtTime(0, now, 0.02);
@@ -284,8 +284,9 @@ function heardBeat(perfTs) {
   const ct = ts.performanceTime > 0 ? ts.contextTime + (p - ts.performanceTime) / 1000 : ctx.currentTime - (ctx.outputLatency || 0);
   return (ct - T.t0) / SPB;
 }
+const RB = [];          // 弾いた音の控え（録音していない時も。直近3分）
 function noteOn(p, v, ts) {
-  pressed.add(p);
+  pressed.add(p); { const t = ts ?? performance.now(); RB.push({ p, v, t, d: null }); while (RB.length > 1500 || RB.length && t - RB[0].t > 180000) RB.shift(); }
   if (!ctx) return;
   if (R.mon.has(p)) leadOff(R.mon.get(p));
   R.mon.set(p, leadOn(busL, p, v, undefined, curSnd())); R.held.delete(p); se('n', { p, v });
@@ -297,7 +298,7 @@ function noteOn(p, v, ts) {
   }
   if (T.on && T.mode === 'edit') edRecOn(p, v, heardBeat(ts));   // 整える画面で弾き直す時
 }
-function noteOff(p, ts) { pressed.delete(p); se('o', { p }); if (R.sustain) { R.held.add(p); return; } release(p, ts); }
+function noteOff(p, ts) { pressed.delete(p); { const n = RB.findLast(x => x.p === p && x.d == null); if (n) n.d = Math.max(30, (ts ?? performance.now()) - n.t); } se('o', { p }); if (R.sustain) { R.held.add(p); return; } release(p, ts); }
 function release(p, ts) {
   const h = R.mon.get(p); if (h) { leadOff(h); R.mon.delete(p); }
   if (R.open.has(p)) closeNote(p, T.on && T.mode === 'rec' ? heardBeat(ts) : null);
@@ -320,7 +321,7 @@ function startRec() {
   R.take = { id: newId('t'), created: localIso(), bpm: BPM, tl, notes: [], dirty: false };
   R.nextSave = 32; R.nextKeep = 4; sndNeed([P.snd]);
   startTransport(tl, 'rec', true);
-  if (!midiOk) toast('鍵盤がつながっていません。画面の鍵盤で弾いた音は録音されます');
+  if (!midiOk) toast('鍵盤がつながっていません');
 }
 // 弾いた全部は「まるごと」として8小節ごとに上書き保存（落ちても消えない）
 function autoSave() {
@@ -423,9 +424,9 @@ function cutPhrase(tk, notes, a) {
 let F = null;   // いま見せている「見つけた所」
 function findGood(tk, now) {
   const notes = takeNotes(tk, now);
-  if (notes.length < 4) { if (notes.length) toast('短すぎたので、まるごとだけ残しました'); return; }
+  if (notes.length < 4) { if (notes.length) toast('短いので、録音だけ残しました'); return; }
   const cands = scoreTake(notes, tk.tl, now);
-  if (!cands.length) { toast('良さそうな所が見つかりませんでした（まるごとは残っています）'); return; }
+  if (!cands.length) { toast('録音を残しました'); return; }
   F = { tk, notes, cands, ci: 0, a: cands[0].a, id: newId('k'), created: localIso(), first: true, ph: null };
   saveFound();
 }
@@ -437,8 +438,8 @@ function saveFound() {
   se('found', { id: ph.id, take: f.tk.id, from: f.a });
   push(ph).then(ok => {
     f.ph = ph;
-    if (f.first) { f.first = false; todayN++; $('#saved').textContent = todayN; toast(ok ? '止める前の良かった所を抜き出して★を付けました' : '★を付けました（保存先が応答しないので、画面の中に控えています）'); }
-    if (F === f) { showFound(); if (f.scrolled !== true) { f.scrolled = true; $('#found').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }
+    if (f.first) { f.first = false; todayN++; $('#saved').textContent = todayN; toast(ok ? '止める前の8小節を下に置きました' : '画面の中に控えました'); }
+    if (F === f) showFound();
   });
 }
 function showFound() {
@@ -446,39 +447,36 @@ function showFound() {
   const lastStart = Math.max(0, Math.floor(Math.max(...F.notes.map(n => n.s)) / 8) * 8);
   const sec = b => mmss(b * 60 / F.tk.bpm);
   const h = document.createElement('div'); h.className = 'fh';
-  h.textContent = `止める前の良かった所：録音の ${sec(F.a)}〜${sec(F.a + WIN)}（8小節）` + (F.cands.length > 1 ? `　候補 ${F.ci + 1} / ${F.cands.length}` : '');
+  h.textContent = `止める前の8小節　${sec(F.a)}〜${sec(F.a + WIN)}`;
   const c = card(F.ph, { harm: !F.ph.prog && F.ph.notes.length > 2, onTrash: () => { box.hidden = true; F = null; } });
   const row = document.createElement('div'); row.className = 'row';
   const mk = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; row.appendChild(b); };
-  mk('◀ 2小節前から', () => { if (F.a >= 8) { F.a -= 8; saveFound(); } });
-  mk('2小節後から ▶', () => { if (F.a + 8 <= lastStart) { F.a += 8; saveFound(); } });
-  if (F.cands.length > 1) mk('別の候補', () => { F.ci = (F.ci + 1) % F.cands.length; F.a = F.cands[F.ci].a; saveFound(); });
-  const tip = document.createElement('span'); tip.className = 'hint2';
-  tip.textContent = 'ずれていたら、ずらすと同じ★が上書きされます。弾いた全部は「メロディー」の「まるごと」に残っています。';
-  row.appendChild(tip);
+  mk('◀ 前へ', () => { if (F.a >= 8) { F.a -= 8; saveFound(); } });
+  mk('後ろへ ▶', () => { if (F.a + 8 <= lastStart) { F.a += 8; saveFound(); } });
+  if (F.cands.length > 1) mk(`別の候補 ${F.ci + 1}/${F.cands.length}`, () => { F.ci = (F.ci + 1) % F.cands.length; F.a = F.cands[F.ci].a; saveFound(); });
   box.append(h, c, row);
 }
 function updateGo() {
   const rec = T.on && T.mode === 'rec';
-  $('#go').textContent = rec ? '■ とめる（良かった所を抜き出す）' : '▶ はじめる'; $('#go').classList.toggle('stop', rec);
-  $('#songPlay').textContent = T.on && T.mode === 'play' && T.song ? '■ とめる' : '▶ 通して聴く';
+  $('#go').textContent = rec ? '■ とめる' : '▶ はじめる'; $('#go').classList.toggle('stop', rec);
+  $('#songPlay').textContent = T.on && T.mode === 'play' && T.song ? '■ とめる' : '▶ 通して聴く'; if (typeof dkUI === 'function') dkUI();
 }
 
 // ================= 鍵盤（MIDI） =================
 let midiOk = false;
 async function initMIDI() {
   const el = $('#midi');
-  if (!navigator.requestMIDIAccess) { el.textContent = '画面の鍵盤で弾けます（本物の鍵盤は、パソコンの Chrome で使えます）'; return; }
+  if (!navigator.requestMIDIAccess) { el.textContent = ''; return; }
   try {
     const acc = await navigator.requestMIDIAccess();
     const bind = () => {
       const ns = [];
       for (const inp of acc.inputs.values()) { inp.onmidimessage = onMidi; ns.push(inp.name); }
-      el.textContent = ns.length ? '鍵盤：' + ns.join('、') : '鍵盤：つながっていません（挿せば自動で使えます）';
+      el.textContent = ns.length ? '● ' + ns.join('、') : '鍵盤なし';
       el.classList.toggle('ok', ns.length > 0); midiOk = ns.length > 0;
     };
     bind(); acc.onstatechange = bind;
-  } catch (e) { el.textContent = '鍵盤の使用が許可されていません（アドレス欄の左のマークから許可）'; }
+  } catch (e) { el.textContent = '鍵盤が使えません'; el.title = 'アドレス欄の左のマークから許可できます'; }
 }
 function onMidi(e) {
   const [st, d1, d2] = e.data, ty = st & 0xF0;
@@ -584,14 +582,14 @@ function setPlan(ch, say) {
   SCALE = scaleOf(P.mode === 'on' ? P.key : P.mark);
   $('#play').classList.toggle('nochord', P.mode !== 'on');
   document.querySelectorAll('.md').forEach(b => b.classList.toggle('on', b.dataset.m === P.mode));
-  document.querySelectorAll('.bt').forEach(b => b.classList.toggle('on', b.dataset.b === P.beat));
+  $('#beatSel').value = P.beat;
   document.querySelectorAll('.nb').forEach(b => b.classList.toggle('on', +b.dataset.n === P.n));
   const pd = isPad(); $('#play').classList.toggle('pad', pd); $('#kPad').classList.toggle('on', pd); $('#kPia').classList.toggle('on', !pd); $('#kKey').value = padKey(); $('#kKeyW').hidden = !pd; $('#kLeadW').hidden = !pd || !keyMinor(padKey()); $('#kLead').checked = !!P.lead; $('#kLeadT').textContent = JA[(keyRoot(padKey()) + 11) % 12] + ' も入れる';
   if (typeof sndLabels === 'function' && typeof ED !== 'undefined') sndLabels(); $('#mark').value = P.mark; $('#ckey').value = P.key; $('#seven').checked = P.seven;
   const pal = $('#pal'); pal.innerHTML = ''; for (const c of diatonic(P.key, P.seven)) { const b = document.createElement('button'); b.className = 'cb'; b.textContent = c; b.onclick = () => addChord(c); pal.appendChild(b); }
-  const box = $('#seq'); box.innerHTML = ''; P.seq.forEach((c, i) => { const b = document.createElement('button'); b.className = 'cb on'; b.textContent = c + ' ✕'; b.onclick = () => setPlan({ seq: P.seq.filter((x, j) => j !== i) }, true); box.appendChild(b); }); if (!P.seq.length) box.innerHTML = '<span class="hint2">上のコードを押すと、押した順に並びます</span>';
+  const box = $('#seq'); box.innerHTML = ''; P.seq.forEach((c, i) => { const b = document.createElement('button'); b.className = 'cb on'; b.textContent = c + ' ✕'; b.onclick = () => setPlan({ seq: P.seq.filter((x, j) => j !== i) }, true); box.appendChild(b); }); 
   frame.cleared = false;
-  if (chordy && T.on && T.mode === 'rec' && T.plan) { T.plan.changed = true; if (say) toast(P.mode !== 'on' ? '次の小節から：コードなし' : P.seq.length ? `次の小節から：${P.seq.join('→')}（${P.n}小節ずつ）` : 'コードが空です'); }
+  if (chordy && T.on && T.mode === 'rec' && T.plan) { T.plan.changed = true; if (say) toast(P.mode !== 'on' ? 'コードなし' : P.seq.join('→') || 'コードが空です'); }
 }
 function addChord(c) { if (P.seq.length >= 16) return toast('16個までです'); setPlan({ seq: [...P.seq, c] }, true); if (!(T.on && T.mode === 'rec')) { audio(); if (ctx.state !== 'running') ctx.resume(); const g = ctx.createGain(); g.connect(busB); pad(g, CH[c].voice, ctx.currentTime + 0.02, 0.9); setTimeout(() => g.disconnect(), 1500); } }
 let curTab = 'play';
@@ -604,11 +602,10 @@ function frame() {
       const b = heardBeat(), c = b >= 0 ? chordAt(T.tl, b) : null;
       if (b < 0) { $('#cName').textContent = $('#free').textContent = ['いち', 'に', 'さん', 'し'][Math.max(0, Math.min(3, Math.floor(b + 4)))]; chord = on ? P.seq[0] : null; }
       else {
-        $('#free').textContent = '自由に弾く';
         if (c) {
           chord = c.chord; $('#cName').textContent = chord;
           const i = T.plan && T.plan.idx >= 0 ? T.plan.idx : P.seq.indexOf(chord);
-          if (P.seq.length === 1 && P.seq[0] === chord) { next = chord; nin = 'ずっと同じ'; }
+          if (P.seq.length === 1 && P.seq[0] === chord) { next = chord; nin = ''; }
           else { next = P.seq[(i + 1) % P.seq.length] || ''; nin = 'あと ' + Math.max(0, Math.ceil(c.start + c.len - b)) + ' 拍'; }
           bar = (Math.floor((b - c.start) / 4) + 1) + ' / ' + (c.len / 4);
         } else { $('#cName').textContent = on ? P.seq[0] : '–'; bar = (Math.floor(b / 4) % 8 + 1) + ' / 8'; }
@@ -619,16 +616,17 @@ function frame() {
       }
     } else if (on) {
       chord = P.seq[0]; $('#cName').textContent = chord;
-      next = P.seq.length > 1 ? P.seq[1] : chord; nin = P.seq.length > 1 ? P.n + '小節ごとに替わる' : 'ずっと同じ';
+      next = P.seq.length > 1 ? P.seq[1] : chord; nin = '';
     } else { $('#cName').textContent = '–'; }
-    if (!rec) $('#free').textContent = '自由に弾く';
-    $('#cNotes').textContent = chord ? '一番合う音：' + names(chord) : '';
-    $('#recT').textContent = rec ? '● 録音中 ' + mmss(Math.max(0, heardBeat()) * SPB) : '';
+    $('#cNotes').textContent = chord ? names(chord) : '';
+    $('#recT').textContent = rec && !SE.on ? '● ' + mmss(Math.max(0, heardBeat()) * SPB) : '';
     $('#nName').textContent = next; $('#nIn').textContent = nin; $('#barN').textContent = bar;
     drawKeyboard(chord);
-    if (cur) drawRoll($('#live'), cur.tl, { playhead: cur.ph });
+    if (typeof dkFrame === 'function') dkFrame();
+    if (rec && !cur) { const [g, w, h] = [drawRoll($('#live'), { chords: previewChords(), notes: [], loop: 32 }), $('#live').clientWidth, $('#live').clientHeight], x = $('#live').getContext('2d'); x.fillStyle = '#f0c25a'; x.font = 'bold ' + Math.round(h * 0.5) + 'px sans-serif'; x.textAlign = 'center'; x.fillText(String(Math.max(1, Math.min(4, Math.floor(heardBeat() + 5)))), w / 2, h * 0.68); }
+    else if (cur) drawRoll($('#live'), cur.tl, { playhead: cur.ph });
     else if (!frame.cleared) { drawRoll($('#live'), { chords: previewChords(), notes: [], loop: 32 }); }
-    frame.cleared = !!cur ? false : true;
+    frame.cleared = !cur && !rec;
   }
   if (typeof edDraw === 'function' && edOpenNow() && (T.on || pressed.size)) edDraw();
   if (T.on && T.mode === 'play') {
@@ -644,9 +642,9 @@ async function loadLib() {
   try { const l = await api('/api/list'); if (Array.isArray(l)) { LIB = l; libDirty = false; } } catch (e) { setSaveState(false); }
   const today = localIso().slice(0, 10);
   todayN = LIB.filter(p => p.source === '鍵盤' && (p.created || '').slice(0, 10) === today).length;
-  { const sel = $('#fChord'), v = sel.value, cs = [...new Set(LIB.flatMap(p => (p.prog || []).map(c => c.chord)))].sort(); sel.innerHTML = '<option value="">ぜんぶ</option><option>コードなし</option>' + cs.map(c => `<option>${c}</option>`).join(''); sel.value = [...sel.options].some(o => o.value === v) ? v : ''; }
+  { const sel = $('#fChord'), v = sel.value, cs = [...new Set(LIB.flatMap(p => (p.prog || []).map(c => c.chord)))].sort(); sel.innerHTML = '<option value="">コード</option><option>コードなし</option>' + cs.map(c => `<option>${c}</option>`).join(''); sel.value = [...sel.options].some(o => o.value === v) ? v : ''; }
   $('#saved').textContent = todayN; $('#libN').textContent = LIB.length ? `(${LIB.length})` : '';
-  renderLib(); renderSong(); finCount(); if (curTab === 'fin') renderFin(); if (typeof seList === 'function') seList();
+  renderLib(); renderSong(); finCount(); if (curTab === 'fin') renderFin(); if (typeof seList === 'function') seList(); if (typeof dkDraw === 'function') dkDraw();
 }
 function tlOf(ph, seg, backing) {
   if (ph.prog && seg != null) {
@@ -663,16 +661,29 @@ function renderLib() {
   const list = LIB.filter(p => (!fs || p.star) && (!src || p.source === src) &&
     (!ch || (ch === 'コードなし' && !p.prog) || (p.prog && progToChords(p.prog).some(c => c.chord === ch && p.notes.some(n => n.s >= c.start - 0.01 && n.s < c.start + c.len)))));
   const box = $('#cards'); box.innerHTML = '';
-  if (!list.length) box.innerHTML = '<div class="hint">まだありません。「弾く」で伴奏を流して弾くと、ここに貯まります。</div>';
-  list.slice(0, shown).forEach(ph => box.appendChild(card(ph)));
+  if (!list.length) box.innerHTML = '<div class="hint show">まだありません</div>';
+  const days = new Map(); for (const ph of list.slice(0, shown)) { const d = new Date(ph.recorded || ph.created), k = `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; if (!days.has(k)) days.set(k, []); days.get(k).push(ph); }
+  for (const [k, L] of days) {
+    const h = document.createElement('h3'); h.textContent = k; box.appendChild(h); const put = (to, l) => { const g = document.createElement('div'); g.className = 'grid'; l.forEach(ph => g.appendChild(card(ph, { day: true }))); to.appendChild(g); };
+    const a = L.filter(p => src || p.source !== 'まるごと'), z = L.filter(p => !src && p.source === 'まるごと'); if (a.length) put(box, a);
+    if (z.length) { const d = document.createElement('details'); d.className = 'raw'; const m = document.createElement('summary'); m.textContent = `録音まるごと ${z.length}本`; d.appendChild(m); d.ontoggle = () => { if (d.open && !d.children[1]) put(d, z); }; box.appendChild(d); }
+  }
   $('#more').style.display = list.length > shown ? 'block' : 'none';
 }
+const autoMemo = m => !m || /^自動で抜き出し/.test(m);
+function phName(ph) {          // 名前：付いていなければ、頭の音の並び
+  if (ph.final && ph.final.name && ph.final.name !== 'メロディー') return ph.final.name; if (ph.title) return ph.title; if (!autoMemo(ph.memo)) return ph.memo;
+  const o = []; for (const n of [...(ph.notes.length ? ph.notes : ph.bas || [])].sort((a, b) => a.s - b.s)) { const x = JA[pc(n.p)]; if (o[o.length - 1] !== x) o.push(x); if (o.length === 5) break; } return o.join('・') || ph.source;
+}
+// 押した所に出る小さな一覧
+function popMenu(at, items) {
+  const m = $('#cm'); m.innerHTML = ''; for (const it of items) { if (!it) { m.appendChild(document.createElement('hr')); continue; } const b = document.createElement('button'); b.textContent = it[0]; b.onclick = e => { e.stopPropagation(); if (it[2] && !b.dataset.arm) { b.dataset.arm = '1'; b.textContent = it[2]; b.className = 'ng'; return; } m.hidden = true; it[1](); }; m.appendChild(b); }
+  m.hidden = false; const r = at.getBoundingClientRect(), q = m.getBoundingClientRect(); m.style.left = Math.max(6, Math.min(r.right - q.width, innerWidth - q.width - 8)) + 'px'; m.style.top = (r.bottom + q.height + 8 > innerHeight ? Math.max(6, r.top - q.height - 4) : r.bottom + 4) + 'px'; m._at = at;
+}
+document.addEventListener('pointerdown', e => { const m = $('#cm'); if (!m.hidden && !m.contains(e.target) && !(m._at && m._at.contains(e.target))) m.hidden = true; }, true); window.addEventListener('scroll', () => { $('#cm').hidden = true; }, { passive: true });
 function card(ph, opts = {}) {
-  const el = document.createElement('div'); el.className = 'card';
-  const head = document.createElement('div'); head.className = 'ch';
-  head.innerHTML = `<span>${when(ph)}</span><span class="src"></span><span></span>`;
-  head.children[1].textContent = ph.source + (ph.title ? '「' + ph.title + '」' : '');
-  head.children[2].textContent = ph.progName || '';
+  const el = document.createElement('div'); el.className = 'card'; const raw = ph.source === 'まるごと', re = o => { const c = card(o || ph, opts); el.replaceWith(c); return c; };
+  const head = document.createElement('div'); head.className = 'ch'; const nm = document.createElement('b'), qt = document.createElement('span'), wh = document.createElement('i'); nm.textContent = phName(ph); nm.title = nm.textContent; if (opts.quote) { qt.textContent = opts.quote; qt.className = 'seq'; } wh.textContent = opts.day ? when(ph).split(' ')[1] : when(ph); if (!opts.shelf) head.append(nm); head.append(qt, wh);
   const cv = document.createElement('canvas');
   const row = document.createElement('div'); row.className = 'row';
   el.append(head, cv, row);
@@ -685,46 +696,40 @@ function card(ph, opts = {}) {
     if (!ph.prog) return;
     const x = e.offsetX / cv.clientWidth * full.total;
     const i = full.chords.findIndex(c => x >= c.start && x < c.start + c.len);
-    sel = sel === i ? null : i; addBtn.textContent = sel == null ? '＋曲へ' : `＋曲へ（${full.chords[sel].chord} の部分だけ）`;
+    sel = sel === i ? null : i;
     el._draw(null);
   };
-  const btn = (t, f, cls) => { const b = document.createElement('button'); b.textContent = t; if (cls) b.className = cls; b.onclick = f; row.appendChild(b); return b; };
+  const btn = (t, f, cls) => { const b = document.createElement('button'); b.textContent = t; if (cls) b.className = cls; b.onclick = () => { b.blur(); f(b); }; row.appendChild(b); return b; };
   const play = async backing => { if (T.on && T.card === el) { stopAll(); return; } audio(); ctx.resume(); const S = ph.snd || {}; await sndNeed([S.m || P.snd, S.c, S.b]); T.song = false; T._seg = sel; stopAll(); setTempo(ph.bpm || 125); startTransport(tlOf(ph, sel, backing), 'play', false, el); };
-  btn(ph.prog ? '▶ コードつき' : '▶ ビートつき', () => play(true));
-  btn('▶ メロディーだけ', () => play(false));
-  if (ph.audio) {
-    const au = new Audio('/' + ph.audio);
-    btn('▶ 元の鼻歌', () => { if (au.paused) { au.currentTime = 0; au.play(); } else au.pause(); });
-  }
-  if (ph.source !== 'まるごと' && (ph.notes.length || ph.bas)) btn(ph.final ? '本提出 ✓' : '本提出にする', async () => { await setFinal(ph, !ph.final); const c = card(ph, opts); el.replaceWith(c); }, 'fin' + (ph.final ? ' on' : ''));
-  if (ph.source !== 'まるごと' && ph.notes.length > 2 && !opts.shelf) btn(ph.prog ? 'コードを変える' : 'コードを付ける', () => { if (hb.hidden) { showHarm(); hb.hidden = false; } else hb.hidden = true; }, 'hm');
-  if (ph.source !== 'まるごと' && (ph.notes.length || ph.bas)) { const b2 = ph.bas && ph.bas.length, m2 = ph.notes.length; if (!(b2 && m2)) btn(b2 ? '＋ この上にメロディーを弾く' : '＋ この下にベースを弾く', () => edOpen(ph, o => { const c = card(o, opts); el.replaceWith(c); }, b2 ? 0 : 2), 'bs2'); }
-  if (ph.notes.length || ph.bas) btn('整える', () => edOpen(ph, o => { const c = card(o, opts); el.replaceWith(c); }), 'cb');
+  btn('', () => play(true), 'pb');
+  if (!raw) btn('続きを弾く', () => dkPut(ph), 'go2');
+  if (ph.notes.length || ph.bas) btn('整える', () => edOpen(ph, re));
   const star = btn(ph.star ? '★' : '☆', async () => { ph.star = !ph.star; se('star', { id: ph.id, on: ph.star }); star.textContent = ph.star ? '★' : '☆'; star.classList.toggle('on', ph.star); await api('/api/update', { id: ph.id, star: ph.star }); }, 'star' + (ph.star ? ' on' : ''));
-  const addBtn = btn('＋曲へ', () => { SONG.items.push({ id: ph.id, seg: sel }); saveSong(); toast('曲に足しました（' + SONG.items.length + ' 個目）'); });
-  if (ph.source !== 'まるごと') btn('スマホへ', () => sendOpen(ph));
-  btn('MIDI', () => api('/api/reveal', { id: ph.id }));
-  let armed = false;
-  const del = btn('ゴミ箱', async () => {
-    if (!armed) { armed = true; del.textContent = 'もう一度で捨てる'; setTimeout(() => { armed = false; del.textContent = 'ゴミ箱'; }, 3000); return; }
-    await api('/api/trash', { id: ph.id }); LIB = LIB.filter(p => p !== ph); el.remove(); if (opts.onTrash) opts.onTrash(); toast('ゴミ箱に移しました（data/trash に残っています）');
-  });
-  const memo = document.createElement('input'); memo.type = 'text'; memo.placeholder = 'メモ'; memo.value = ph.memo || '';
+  const memo = document.createElement('input'); memo.type = 'text'; memo.className = 'memo'; memo.placeholder = 'メモ'; memo.value = autoMemo(ph.memo) ? '' : ph.memo; memo.hidden = !memo.value || memo.value === nm.textContent || ph.by === 'Claude';
   memo.onchange = () => { ph.memo = memo.value; api('/api/update', { id: ph.id, memo: ph.memo }); };
-  row.appendChild(memo);
+  const au = ph.audio ? new Audio('/' + ph.audio) : null;
+  btn('⋯', b => { const m2 = ph.notes.length, b2 = ph.bas && ph.bas.length; popMenu(b, [
+    ['ビートなしで聞く', () => play(false)], ...(au ? [['元の鼻歌を聞く', () => { if (au.paused) { au.currentTime = 0; au.play(); } else au.pause(); }]] : []), null,
+    ...(!raw && m2 > 2 && !opts.shelf ? [[ph.prog ? 'コードを変える' : 'コードを付ける', () => { if (hb.hidden) { showHarm(); hb.hidden = false; } else hb.hidden = true; }]] : []),
+    ...(!raw && !(b2 && m2) ? [[b2 ? 'メロディーを重ねる' : 'ベースを重ねる', () => edOpen(ph, re, b2 ? 0 : 2)]] : []),
+    ...(!raw ? [[ph.final ? '本提出から外す' : '本提出にする', async () => { await setFinal(ph, !ph.final); re(); }]] : []), null,
+    [sel == null ? '曲に足す' : `曲に足す（${full.chords[sel].chord} だけ）`, () => { SONG.items.push({ id: ph.id, seg: sel }); saveSong(); toast('曲に足しました'); }],
+    ...(!raw ? [['スマホへ送る', () => sendOpen(ph)]] : []), ['MIDI を出す', () => api('/api/reveal', { id: ph.id })], ['メモを書く', () => { memo.hidden = false; memo.focus(); }], null,
+    ['捨てる', async () => { await api('/api/trash', { id: ph.id }); LIB = LIB.filter(p => p !== ph); el.remove(); if (opts.onTrash) opts.onTrash(); dkDraw(); toast('捨てました'); }, 'もう一度押すと捨てる']]); }, 'dots');
+  el.appendChild(memo);
   // 弾いたメロディーに合うコードを3案
   const hb = document.createElement('div'); hb.className = 'harm'; hb.hidden = true; el.appendChild(hb); let hn = 0;
   function showHarm() {
     const r = harmonize(ph.notes, ph.bars || 8, hn || undefined, ph.key); hb.innerHTML = ''; hn = r.n;
-    const h = document.createElement('div'); h.className = 'fh'; h.textContent = `このメロディーに合うコード（${keyName(r.key)} に聞こえます）`; hb.appendChild(h);
+    const h = document.createElement('div'); h.className = 'fh'; h.textContent = keyName(r.key); hb.appendChild(h);
     for (const o of r.opts) {
       const d = document.createElement('div'); d.className = 'hr'; const nm = document.createElement('b'); nm.textContent = o.label; const cs = document.createElement('span'); cs.className = 'hc'; cs.textContent = o.prog.map(c => c.chord).join(' → '); d.append(nm, cs);
       const mk = (t, f, c) => { const b = document.createElement('button'); b.textContent = t; if (c) b.className = c; b.onclick = f; d.appendChild(b); return b; };
       mk('▶ 聴く', () => { const same = T.on && T.card === el && T._h === o; stopAll(); T._h = null; if (same) return; T.song = false; T._seg = null; setTempo(ph.bpm || 125); startTransport(tlOf({ ...ph, prog: o.prog, chn: null }, null, true), 'play', false, el); T._h = o; });
-      mk('これにする', () => { stopAll(); ph.prog = o.prog; delete ph.chn; ph.progName = o.prog.map(c => c.chord).join('→'); ph.key = r.key; ph.rev = (ph.rev || 0) + 1; push(ph); const c = card(ph, { ...opts, harm: false }); el.replaceWith(c); toast('コードを付けて保存しました'); }, 'cb');
+      mk('これにする', () => { stopAll(); ph.prog = o.prog; delete ph.chn; ph.progName = o.prog.map(c => c.chord).join('→'); ph.key = r.key; ph.rev = (ph.rev || 0) + 1; push(ph); const c = card(ph, { ...opts, harm: false }); el.replaceWith(c); toast('保存しました'); }, 'cb');
       hb.appendChild(d);
     }
-    const d = document.createElement('div'); d.className = 'hr'; d.append('コードの長さ ');
+    const d = document.createElement('div'); d.className = 'hr'; 
     for (const [n, t] of [[1, '1小節'], [2, '2小節'], [4, '4小節']]) { const b = document.createElement('button'); b.textContent = t; b.className = 'nb' + (n === hn ? ' on' : ''); b.onclick = () => { stopAll(); hn = n; showHarm(); }; d.appendChild(b); } hb.appendChild(d);
   }
   if (opts.harm) { showHarm(); hb.hidden = false; }
@@ -759,8 +764,8 @@ function harmonize(ns, bars, n, key) {
 // ================= 本提出：実際の曲で使うと決めた物の棚 =================
 const finals = () => LIB.filter(p => p.final).sort((a, b) => (a.final.no || 0) - (b.final.no || 0));
 async function setFinal(ph, on) {
-  if (on) { const no = Math.max(0, ...finals().map(p => p.final.no || 0)) + 1; ph.final = { no, at: localIso(), name: (ph.final && ph.final.name) || (ph.title || '').replace(/（.*?）/g, '').split('→').pop().trim().slice(0, 24) || 'メロディー' }; } else ph.final = null;
-  ph.rev = (ph.rev || 0) + 1; if (!LIB.includes(ph)) { const i = LIB.findIndex(p => p.id === ph.id); if (i >= 0) LIB[i] = ph; else LIB.unshift(ph); } const ok = await push(ph); toast(on ? (ok ? '本提出に入れました' : '本提出に入れました（この画面の中に控え）') : '本提出から外しました（「メロディー」には残ります）'); finCount(); if (curTab === 'fin') renderFin();
+  if (on) { const no = Math.max(0, ...finals().map(p => p.final.no || 0)) + 1; ph.final = { no, at: localIso(), name: (ph.final && ph.final.name) || (ph.title || '').replace(/（.*?）/g, '').split('→').pop().trim().slice(0, 24) || phName(ph) }; } else ph.final = null;
+  ph.rev = (ph.rev || 0) + 1; if (!LIB.includes(ph)) { const i = LIB.findIndex(p => p.id === ph.id); if (i >= 0) LIB[i] = ph; else LIB.unshift(ph); } const ok = await push(ph); toast(on ? '本提出に入れました' : '本提出から外しました'); finCount(); if (curTab === 'fin') renderFin();
 }
 function finCount() { const n = finals().length; $('#finN').textContent = n ? `(${n})` : ''; }
 // コードの型：キーに関係なく、主音から数えた番号で比べる（1＝主音のコード）
@@ -768,14 +773,14 @@ const DEG = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7
 function shape(ph) { if (!ph.prog || !ph.prog.some(c => CH[c.chord])) return null; const k = ph.key && ph.key !== 'none' ? ph.key : guessKey(ph.notes), r = keyRoot(k); return ph.prog.map(c => { const m = /^([A-G][♭♯]?)/.exec(c.chord); return m ? DEG[(NOTE_PC[m[1]] - r + 12) % 12] : '–'; }).filter((x, i, a) => x !== a[i - 1]).join(' → '); }
 function variation(ph, keep) { return { ...ph, id: newId('k'), created: localIso(), rev: 0, crev: undefined, by: undefined, final: null, star: true, title: (ph.final ? ph.final.name : ph.title || '') + (keep ? ' の別案' : ' と同じコード'), memo: '', from: ph.id, notes: keep ? ph.notes.map(n => ({ ...n })) : [] }; }
 function renderFin() {
-  const box = $('#finBox'), L = finals(); box.innerHTML = ''; finCount(); if (!L.length) { box.innerHTML = '<div class="hint show">まだありません。「メロディー」か「整える」の画面で「本提出」を押すと、ここに並びます。</div>'; return; }
+  const box = $('#finBox'), L = finals(); box.innerHTML = ''; finCount(); if (!L.length) { box.innerHTML = '<div class="hint show">まだありません</div>'; return; }
   const by = new Map(); for (const p of L) { const s = shape(p) || 'コードなし'; if (!by.has(s)) by.set(s, []); by.get(s).push(p); }
   for (const [s, ps] of by) {
-    const h = document.createElement('div'); h.className = 'finh'; h.innerHTML = '<b></b><span></span>'; h.children[0].textContent = s === 'コードなし' ? 'コードなし' : 'コードの型　' + s; h.children[1].textContent = ps.length > 1 ? `${ps.length}本。型が同じなので、そのままつなげられます` : 'この型はまだ1本。同じコードで別のメロディーを作ると、曲の部品になります'; box.appendChild(h);
+    const h = document.createElement('div'); h.className = 'finh'; h.innerHTML = '<b></b><span></span>'; h.children[0].textContent = s === 'コードなし' ? 'コードなし' : s; h.children[1].textContent = `${ps.length}本`; box.appendChild(h);
     const g = document.createElement('div'); g.className = 'fing'; box.appendChild(g);
     for (const p of ps) {
-      const w = document.createElement('div'); w.className = 'finc'; const t = document.createElement('div'); t.className = 'fint'; const no = document.createElement('span'); no.textContent = String(p.final.no).padStart(2, '0'); const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.final.name; nm.onchange = () => { p.final.name = nm.value.trim() || p.final.name; p.rev = (p.rev || 0) + 1; push(p); }; const inf = document.createElement('i'); inf.textContent = `${p.key && p.key !== 'none' ? keyName(p.key) : ''}　テンポ${p.bpm}　${p.bars}小節`; t.append(no, nm, inf);
-      const r = document.createElement('div'); r.className = 'row'; const mk = (x, f, c) => { const b = document.createElement('button'); b.textContent = x; if (c) b.className = c; b.onclick = f; r.appendChild(b); }; mk('同じコードで別のメロディーを弾く', () => edOpen(variation(p, false), null, true), 'cb'); mk('これを元に別案を作る', () => edOpen(variation(p, true), null)); w.append(t, card(p, { shelf: true }), r); g.appendChild(w);
+      const w = document.createElement('div'); w.className = 'finc'; const t = document.createElement('div'); t.className = 'fint'; const no = document.createElement('span'); no.textContent = String(p.final.no).padStart(2, '0'); const nm = document.createElement('input'); nm.type = 'text'; nm.value = phName(p); nm.onchange = () => { p.final.name = nm.value.trim() || p.final.name; p.rev = (p.rev || 0) + 1; push(p); }; const inf = document.createElement('i'); inf.textContent = `${p.key && p.key !== 'none' ? keyName(p.key) : ''}　テンポ${p.bpm}　${p.bars}小節`; t.append(no, nm, inf);
+      const r = document.createElement('div'); r.className = 'row'; const mk = (x, f, c) => { const b = document.createElement('button'); b.textContent = x; if (c) b.className = c; b.onclick = f; r.appendChild(b); }; mk('同じコードで弾く', () => edOpen(variation(p, false), null, true), 'cb'); mk('別案を作る', () => edOpen(variation(p, true), null)); w.append(t, card(p, { shelf: true }), r); g.appendChild(w);
     }
   }
 }
@@ -808,7 +813,7 @@ function renderSong() {
   SONG.items.forEach((it, i) => {
     const ph = LIB.find(p => p.id === it.id);
     const li = document.createElement('li');
-    const label = ph ? `${when(ph)} ${ph.source}` + (ph.prog && it.seg != null ? `（${progToChords(ph.prog)[it.seg].chord} の部分）` : `（${ph.bars || 8}小節）`) + (ph.memo ? ' ' + ph.memo : '') : '（見つかりません）';
+    const label = ph ? phName(ph) + (ph.prog && it.seg != null ? `（${progToChords(ph.prog)[it.seg].chord} の部分）` : `（${ph.bars || 8}小節）`) : '（見つかりません）';
     li.textContent = label;
     const mk = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; li.appendChild(b); };
     mk('↑', () => { if (i > 0) { [SONG.items[i - 1], SONG.items[i]] = [SONG.items[i], SONG.items[i - 1]]; saveSong(); } });
@@ -828,11 +833,11 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = async () => {
   if (curTab === 'song') { if (libDirty) await loadLib(); renderSong(); }
   if (curTab === 'fin') { if (libDirty) await loadLib(); renderFin(); }
 });
-for (const [k, v] of Object.entries(BEATS)) { const b = document.createElement('button'); b.className = 'bt'; b.dataset.b = k; b.textContent = v; b.onclick = () => setPlan({ beat: k }); $('#beats').appendChild(b); }
+for (const [k, v] of Object.entries(BEATS)) $('#beatSel').add(new Option(k === 'none' ? 'ビートなし' : v, k)); $('#beatSel').onchange = () => { setPlan({ beat: $('#beatSel').value }); $('#beatSel').blur(); };
 $('#sndB').onclick = () => { lbOpen(-1); $('#sndB').blur(); }; $('#seGo').onclick = () => { seStart(); $('#seGo').blur(); }; $('#seX').onclick = () => seEnd(false); $('#seW').onclick = () => seSee(); $('#seVo').onchange = () => { localStorage.setItem('seVoice', $('#seVo').checked ? '1' : '0'); $('#seVo').blur(); if (SE.on && !$('#seVo').checked && SE.mr) { const m = SE.mr; SE.mr = null; if (m.state !== 'inactive') m.stop(); for (const t of SE.stream.getTracks()) { t.onended = null; t.stop(); } SE.mic = 'off'; se('voiceoff'); } else if (SE.on && $('#seVo').checked && !SE.mr) seMic(); seUI(); };
-$('#mark').add(new Option('なし（どの音も自由）', 'none')); for (const k of [...MIN_, ...MAJ_]) { $('#mark').add(new Option(keyName(k), k)); $('#ckey').add(new Option(keyName(k), k)); }
+$('#mark').add(new Option('なし', 'none')); for (const k of [...MIN_, ...MAJ_]) { $('#mark').add(new Option(keyName(k), k)); $('#ckey').add(new Option(keyName(k), k)); }
 for (const k of [...MIN_, ...MAJ_]) $('#kKey').add(new Option(keyName(k), k)); $('#kKey').onchange = () => { setPlan(P.mode === 'on' ? { key: $('#kKey').value } : { mark: $('#kKey').value }); $('#kKey').blur(); };
-$('#kPad').onclick = () => setPlan({ kb: 'pad', ...(P.mode !== 'on' && P.mark === 'none' ? { mark: 'Fm' } : {}) }); $('#kPia').onclick = () => setPlan({ kb: 'piano', ...(P.mode !== 'on' ? { mark: 'none' } : {}) }); $('#kLead').onchange = () => setPlan({ lead: $('#kLead').checked }); $('#optB').onclick = () => { const o = $('#play').classList.toggle('opt'); $('#optB').textContent = o ? '設定 ▴' : '設定 ▾'; };
+$('#kPad').onclick = () => setPlan({ kb: 'pad', ...(P.mode !== 'on' && P.mark === 'none' ? { mark: 'Fm' } : {}) }); $('#kPia').onclick = () => setPlan({ kb: 'piano', ...(P.mode !== 'on' ? { mark: 'none' } : {}) }); $('#kLead').onchange = () => setPlan({ lead: $('#kLead').checked }); $('#optB').onclick = () => { const o = $('#play').classList.toggle('opt'); $('#optB').textContent = o ? '設定 ▴' : '設定 ▾'; $('#optB').blur(); };
 $('#mark').onchange = () => { setPlan({ mark: $('#mark').value }); $('#mark').blur(); }; $('#ckey').onchange = () => { setPlan({ key: $('#ckey').value }); $('#ckey').blur(); }; $('#seven').onchange = () => setPlan({ seven: $('#seven').checked });
 for (const n of FLAT) $('#fr').add(new Option(n, n)); for (const [k, v] of Object.entries(QNAME)) $('#fq').add(new Option(v, k)); $('#fadd').onclick = () => addChord($('#fr').value + $('#fq').value);
 document.querySelectorAll('.md').forEach(b => b.onclick = () => setPlan({ mode: b.dataset.m }, true));
@@ -843,7 +848,7 @@ const bpmVal = () => Math.max(40, Math.min(220, Math.round(+$('#bpm').value) || 
 $('#bpm').value = localStorage.getItem('bpm') || '124';
 $('#bpm').onchange = () => { $('#bpm').value = bpmVal(); localStorage.setItem('bpm', $('#bpm').value); $('#bpm').blur(); if (T.on && T.mode === 'rec') { stopAll(false); startRec(); } };
 for (const [id, d] of [['#bpmD', -1], ['#bpmU', 1]]) $(id).onclick = () => { $('#bpm').value = bpmVal() + d; $('#bpm').onchange(); };
-$('#go').onclick = () => { if (T.on && T.mode === 'rec') stopAll(true); else { if (seWant()) seStart(); startRec(); } };
+$('#go').onclick = () => { $('#go').blur(); if (T.on && T.mode === 'rec') stopAll(true); else { if (seWant()) seStart(); startRec(); } };
 $('#vB').oninput = applyVol; $('#vL').oninput = applyVol;
 ['#fStar', '#fSrc', '#fChord'].forEach(s => $(s).onchange = () => { shown = 40; renderLib(); });
 $('#more').onclick = () => { shown += 40; renderLib(); };
@@ -853,7 +858,8 @@ $('#songPlay').onclick = () => { if (T.on && T.song) { stopAll(); T.song = false
 $('#songExport').onclick = async () => { if (!SONG.items.length) return toast('まだ空です'); const r = await api('/api/export', { ...SONG, bpm: songBpm() }); toast(r.ok ? 'MIDI を書き出して Finder に出しました' : '書き出しに失敗：' + (r.error || '')); };
 let clearArmed = false;
 $('#songClear').onclick = () => { if (!clearArmed) { clearArmed = true; $('#songClear').textContent = 'もう一度で空にする'; setTimeout(() => { clearArmed = false; $('#songClear').textContent = '空にする'; }, 3000); return; } SONG.items = []; saveSong(); };
-window.addEventListener('keydown', e => { if (e.code === 'Space' && curTab === 'play' && $('#ed').hidden && e.target.tagName !== 'INPUT') { e.preventDefault(); $('#go').click(); } });
+window.addEventListener('keydown', e => { if (curTab !== 'play' || !$('#ed').hidden || !$('#send').hidden || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const f = e.code === 'Space' ? () => $('#go').click() : e.key === 'Enter' ? () => dkPlay() : e.key === 'ArrowUp' ? () => dkCap() : /^[1-9]$/.test(e.key) ? () => dkPlay(+e.key - 1) : null; if (f) { e.preventDefault(); if (!e.repeat) f(); } });
 window.__test = { harmonize, guessKey, plan: () => P, setPlan, noteOn: (p, v = 90) => noteOn(p, v), noteOff: p => noteOff(p),
   state: () => ({ T: { on: T.on, mode: T.mode }, take: R.take ? R.take.notes.length : null, found: F ? { a: F.a, cands: F.cands } : null }),
   score: (notes, key, end) => { const prog = progOf(key), chords = progToChords(prog); return scoreTake(notes, { chords, loop: chords.reduce((a, c) => a + c.len, 0), prog }, end); } };
