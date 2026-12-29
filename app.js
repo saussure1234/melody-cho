@@ -458,7 +458,7 @@ function showFound() {
 }
 function updateGo() {
   const rec = T.on && T.mode === 'rec';
-  $('#go').textContent = rec ? '■ とめる' : '▶ はじめる'; $('#go').classList.toggle('stop', rec);
+  $('#go').textContent = rec ? '■ とめる' : '● 新しく弾く'; $('#go').classList.toggle('stop', rec);
   $('#songPlay').textContent = T.on && T.mode === 'play' && T.song ? '■ とめる' : '▶ 通して聴く'; if (typeof dkUI === 'function') dkUI();
 }
 
@@ -644,7 +644,7 @@ async function loadLib() {
   todayN = LIB.filter(p => p.source === '鍵盤' && (p.created || '').slice(0, 10) === today).length;
   { const sel = $('#fChord'), v = sel.value, cs = [...new Set(LIB.flatMap(p => (p.prog || []).map(c => c.chord)))].sort(); sel.innerHTML = '<option value="">コード</option><option>コードなし</option>' + cs.map(c => `<option>${c}</option>`).join(''); sel.value = [...sel.options].some(o => o.value === v) ? v : ''; }
   $('#saved').textContent = todayN; $('#libN').textContent = LIB.length ? `(${LIB.length})` : '';
-  renderLib(); renderSong(); finCount(); if (curTab === 'fin') renderFin(); if (typeof seList === 'function') seList(); if (typeof dkDraw === 'function') dkDraw();
+  renderLib(); renderSong(); finCount(); if (curTab === 'fin' || curTab === 'kari') renderFin(); if (typeof seList === 'function') seList(); if (typeof dkDraw === 'function') dkDraw();
 }
 function tlOf(ph, seg, backing) {
   if (ph.prog && seg != null) {
@@ -672,7 +672,7 @@ function renderLib() {
 }
 const autoMemo = m => !m || /^自動で抜き出し/.test(m);
 function phName(ph) {          // 名前：付いていなければ、頭の音の並び
-  if (ph.final && ph.final.name && ph.final.name !== 'メロディー') return ph.final.name; if (ph.title) return ph.title; if (!autoMemo(ph.memo)) return ph.memo;
+  const f = ph.final || ph.kari; if (f && f.name && f.name !== 'メロディー') return f.name; if (ph.title) return ph.title; if (!autoMemo(ph.memo)) return ph.memo;
   const o = []; for (const n of [...(ph.notes.length ? ph.notes : ph.bas || [])].sort((a, b) => a.s - b.s)) { const x = JA[pc(n.p)]; if (o[o.length - 1] !== x) o.push(x); if (o.length === 5) break; } return o.join('・') || ph.source;
 }
 // 押した所に出る小さな一覧
@@ -702,17 +702,19 @@ function card(ph, opts = {}) {
   const btn = (t, f, cls) => { const b = document.createElement('button'); b.textContent = t; if (cls) b.className = cls; b.onclick = () => { b.blur(); f(b); }; row.appendChild(b); return b; };
   const play = async backing => { if (T.on && T.card === el) { stopAll(); return; } audio(); ctx.resume(); const S = ph.snd || {}; await sndNeed([S.m || P.snd, S.c, S.b]); T.song = false; T._seg = sel; stopAll(); setTempo(ph.bpm || 125); startTransport(tlOf(ph, sel, backing), 'play', false, el); };
   btn('', () => play(true), 'pb');
-  if (!raw) btn('続きを弾く', () => dkPut(ph), 'go2');
-  if (ph.notes.length || ph.bas) btn('整える', () => edOpen(ph, re));
+  if (!raw) btn('上に置く', () => dkPut(ph), 'go2');
+  if (ph.notes.length || ph.bas) btn('整える', () => edOpen(ph, re), 'ez');
+  if (!raw) btn(ph.final ? '本提出 ✓' : ph.kari ? '仮提出 ✓' : '提出 ▾', b => stageMenu(b, ph, async k => { await setStage(ph, k); re(); }), 'fin' + (ph.final ? ' on' : ph.kari ? ' half' : ''));
   const star = btn(ph.star ? '★' : '☆', async () => { ph.star = !ph.star; se('star', { id: ph.id, on: ph.star }); star.textContent = ph.star ? '★' : '☆'; star.classList.toggle('on', ph.star); await api('/api/update', { id: ph.id, star: ph.star }); }, 'star' + (ph.star ? ' on' : ''));
   const memo = document.createElement('input'); memo.type = 'text'; memo.className = 'memo'; memo.placeholder = 'メモ'; memo.value = autoMemo(ph.memo) ? '' : ph.memo; memo.hidden = !memo.value || memo.value === nm.textContent || ph.by === 'Claude';
   memo.onchange = () => { ph.memo = memo.value; api('/api/update', { id: ph.id, memo: ph.memo }); };
   const au = ph.audio ? new Audio('/' + ph.audio) : null;
   btn('⋯', b => { const m2 = ph.notes.length, b2 = ph.bas && ph.bas.length; popMenu(b, [
+    ...(innerWidth <= 640 && (m2 || b2) ? [['整える', () => edOpen(ph, re)]] : []),
     ['ビートなしで聞く', () => play(false)], ...(au ? [['元の鼻歌を聞く', () => { if (au.paused) { au.currentTime = 0; au.play(); } else au.pause(); }]] : []), null,
     ...(!raw && m2 > 2 && !opts.shelf ? [[ph.prog ? 'コードを変える' : 'コードを付ける', () => { if (hb.hidden) { showHarm(); hb.hidden = false; } else hb.hidden = true; }]] : []),
     ...(!raw && !(b2 && m2) ? [[b2 ? 'メロディーを重ねる' : 'ベースを重ねる', () => edOpen(ph, re, b2 ? 0 : 2)]] : []),
-    ...(!raw ? [[ph.final ? '本提出から外す' : '本提出にする', async () => { await setFinal(ph, !ph.final); re(); }]] : []), null,
+    null,
     [sel == null ? '曲に足す' : `曲に足す（${full.chords[sel].chord} だけ）`, () => { SONG.items.push({ id: ph.id, seg: sel }); saveSong(); toast('曲に足しました'); }],
     ...(!raw ? [['スマホへ送る', () => sendOpen(ph)]] : []), ['MIDI を出す', () => api('/api/reveal', { id: ph.id })], ['メモを書く', () => { memo.hidden = false; memo.focus(); }], null,
     ['捨てる', async () => { await api('/api/trash', { id: ph.id }); LIB = LIB.filter(p => p !== ph); el.remove(); if (opts.onTrash) opts.onTrash(); dkDraw(); toast('捨てました'); }, 'もう一度押すと捨てる']]); }, 'dots');
@@ -761,26 +763,28 @@ function harmonize(ns, bars, n, key) {
   });
   return { key, n, opts };
 }
-// ================= 本提出：実際の曲で使うと決めた物の棚 =================
-const finals = () => LIB.filter(p => p.final).sort((a, b) => (a.final.no || 0) - (b.final.no || 0));
-async function setFinal(ph, on) {
-  if (on) { const no = Math.max(0, ...finals().map(p => p.final.no || 0)) + 1; ph.final = { no, at: localIso(), name: (ph.final && ph.final.name) || (ph.title || '').replace(/（.*?）/g, '').split('→').pop().trim().slice(0, 24) || phName(ph) }; } else ph.final = null;
-  ph.rev = (ph.rev || 0) + 1; if (!LIB.includes(ph)) { const i = LIB.findIndex(p => p.id === ph.id); if (i >= 0) LIB[i] = ph; else LIB.unshift(ph); } const ok = await push(ph); toast(on ? '本提出に入れました' : '本提出から外しました'); finCount(); if (curTab === 'fin') renderFin();
+// ================= 提出の棚：メロディー → 仮提出（kari）→ 本提出（final）。どちらか1つに入る =================
+const STG = { kari: '仮提出', final: '本提出' }, shelf = k => LIB.filter(p => p[k]).sort((a, b) => (a[k].no || 0) - (b[k].no || 0)), finals = () => shelf('final');
+async function setStage(ph, k) {
+  const was = ph.final || ph.kari, name = (was && was.name !== 'メロディー' && was.name) || (ph.title || '').replace(/（.*?）/g, '').split('→').pop().trim().slice(0, 24) || phName({ ...ph, final: null, kari: null }); if (k && ph[k]) { await push(ph); toast('保存しました'); return; }
+  const no = k ? Math.max(0, ...shelf(k).map(p => p[k].no || 0)) + 1 : 0; ph.final = null; ph.kari = null; if (k) ph[k] = { no, at: localIso(), name };
+  ph.rev = (ph.rev || 0) + 1; { const i = LIB.findIndex(p => p.id === ph.id); if (i >= 0) LIB[i] = ph; else LIB.unshift(ph); } await push(ph); toast(k ? STG[k] + 'に入れました' : '外しました'); finCount(); if (curTab === 'fin' || curTab === 'kari') renderFin();
 }
-function finCount() { const n = finals().length; $('#finN').textContent = n ? `(${n})` : ''; }
+function stageMenu(at, ph, f) { popMenu(at, [[(ph.kari ? '✓ ' : '') + '仮提出', () => f('kari')], [(ph.final ? '✓ ' : '') + '本提出', () => f('final')], ...(ph.kari || ph.final ? [null, ['外す', () => f(null)]] : [])]); }
+function finCount() { for (const [k, id] of [['kari', '#kariN'], ['final', '#finN']]) { const n = shelf(k).length; $(id).textContent = n ? `(${n})` : ''; } }
 // コードの型：キーに関係なく、主音から数えた番号で比べる（1＝主音のコード）
 const DEG = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7'];
 function shape(ph) { if (!ph.prog || !ph.prog.some(c => CH[c.chord])) return null; const k = ph.key && ph.key !== 'none' ? ph.key : guessKey(ph.notes), r = keyRoot(k); return ph.prog.map(c => { const m = /^([A-G][♭♯]?)/.exec(c.chord); return m ? DEG[(NOTE_PC[m[1]] - r + 12) % 12] : '–'; }).filter((x, i, a) => x !== a[i - 1]).join(' → '); }
-function variation(ph, keep) { return { ...ph, id: newId('k'), created: localIso(), rev: 0, crev: undefined, by: undefined, final: null, star: true, title: (ph.final ? ph.final.name : ph.title || '') + (keep ? ' の別案' : ' と同じコード'), memo: '', from: ph.id, notes: keep ? ph.notes.map(n => ({ ...n })) : [] }; }
+function variation(ph, keep) { return { ...ph, id: newId('k'), created: localIso(), rev: 0, crev: undefined, by: undefined, final: null, kari: null, star: true, title: phName(ph) + (keep ? ' の別案' : ' と同じコード'), memo: '', from: ph.id, notes: keep ? ph.notes.map(n => ({ ...n })) : [] }; }
 function renderFin() {
-  const box = $('#finBox'), L = finals(); box.innerHTML = ''; finCount(); if (!L.length) { box.innerHTML = '<div class="hint show">まだありません</div>'; return; }
+  const K = curTab === 'kari' ? 'kari' : 'final', box = $(K === 'kari' ? '#kariBox' : '#finBox'), L = shelf(K); box.innerHTML = ''; finCount(); if (!L.length) { box.innerHTML = '<div class="hint show">まだありません</div>'; return; }
   const by = new Map(); for (const p of L) { const s = shape(p) || 'コードなし'; if (!by.has(s)) by.set(s, []); by.get(s).push(p); }
   for (const [s, ps] of by) {
     const h = document.createElement('div'); h.className = 'finh'; h.innerHTML = '<b></b><span></span>'; h.children[0].textContent = s === 'コードなし' ? 'コードなし' : s; h.children[1].textContent = `${ps.length}本`; box.appendChild(h);
     const g = document.createElement('div'); g.className = 'fing'; box.appendChild(g);
     for (const p of ps) {
-      const w = document.createElement('div'); w.className = 'finc'; const t = document.createElement('div'); t.className = 'fint'; const no = document.createElement('span'); no.textContent = String(p.final.no).padStart(2, '0'); const nm = document.createElement('input'); nm.type = 'text'; nm.value = phName(p); nm.onchange = () => { p.final.name = nm.value.trim() || p.final.name; p.rev = (p.rev || 0) + 1; push(p); }; const inf = document.createElement('i'); inf.textContent = `${p.key && p.key !== 'none' ? keyName(p.key) : ''}　テンポ${p.bpm}　${p.bars}小節`; t.append(no, nm, inf);
-      const r = document.createElement('div'); r.className = 'row'; const mk = (x, f, c) => { const b = document.createElement('button'); b.textContent = x; if (c) b.className = c; b.onclick = f; r.appendChild(b); }; mk('同じコードで弾く', () => edOpen(variation(p, false), null, true), 'cb'); mk('別案を作る', () => edOpen(variation(p, true), null)); w.append(t, card(p, { shelf: true }), r); g.appendChild(w);
+      const w = document.createElement('div'); w.className = 'finc ' + K; const t = document.createElement('div'); t.className = 'fint'; const no = document.createElement('span'); no.textContent = String(p[K].no).padStart(2, '0'); const nm = document.createElement('input'); nm.type = 'text'; nm.value = phName(p); nm.onchange = () => { p[K].name = nm.value.trim() || p[K].name; p.rev = (p.rev || 0) + 1; push(p); }; const inf = document.createElement('i'); inf.textContent = `${p.key && p.key !== 'none' ? keyName(p.key) : ''}　テンポ${p.bpm}　${p.bars}小節`; t.append(no, nm, inf);
+      const r = document.createElement('div'); r.className = 'row'; const mk = (x, f, c) => { const b = document.createElement('button'); b.textContent = x; if (c) b.className = c; b.onclick = f; r.appendChild(b); }; mk(K === 'kari' ? '本提出へ' : '仮提出へ戻す', () => setStage(p, K === 'kari' ? 'final' : 'kari'), K === 'kari' ? 'fin' : ''); if (p.prog) mk('同じコードで弾く', () => edOpen(variation(p, false), null, true), 'cb'); mk('別案を作る', () => edOpen(variation(p, true), null)); w.append(t, card(p, { shelf: true }), r); g.appendChild(w);
     }
   }
 }
@@ -831,7 +835,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = async () => {
   curTab = b.dataset.tab; frame.cleared = false; if (curTab === 'play') $('#seDot').hidden = true; se('tab', { name: curTab });
   if (curTab === 'lib') { if (libDirty) await loadLib(); else renderLib(); if (!humTried) { humTried = true; humScan(true); } }
   if (curTab === 'song') { if (libDirty) await loadLib(); renderSong(); }
-  if (curTab === 'fin') { if (libDirty) await loadLib(); renderFin(); }
+  if (curTab === 'fin' || curTab === 'kari') { if (libDirty) await loadLib(); renderFin(); }
 });
 for (const [k, v] of Object.entries(BEATS)) $('#beatSel').add(new Option(k === 'none' ? 'ビートなし' : v, k)); $('#beatSel').onchange = () => { setPlan({ beat: $('#beatSel').value }); $('#beatSel').blur(); };
 $('#sndB').onclick = () => { lbOpen(-1); $('#sndB').blur(); }; $('#seGo').onclick = () => { seStart(); $('#seGo').blur(); }; $('#seX').onclick = () => seEnd(false); $('#seW').onclick = () => seSee(); $('#seVo').onchange = () => { localStorage.setItem('seVoice', $('#seVo').checked ? '1' : '0'); $('#seVo').blur(); if (SE.on && !$('#seVo').checked && SE.mr) { const m = SE.mr; SE.mr = null; if (m.state !== 'inactive') m.stop(); for (const t of SE.stream.getTracks()) { t.onended = null; t.stop(); } SE.mic = 'off'; se('voiceoff'); } else if (SE.on && $('#seVo').checked && !SE.mr) seMic(); seUI(); };
@@ -848,7 +852,9 @@ const bpmVal = () => Math.max(40, Math.min(220, Math.round(+$('#bpm').value) || 
 $('#bpm').value = localStorage.getItem('bpm') || '124';
 $('#bpm').onchange = () => { $('#bpm').value = bpmVal(); localStorage.setItem('bpm', $('#bpm').value); $('#bpm').blur(); if (T.on && T.mode === 'rec') { stopAll(false); startRec(); } };
 for (const [id, d] of [['#bpmD', -1], ['#bpmU', 1]]) $(id).onclick = () => { $('#bpm').value = bpmVal() + d; $('#bpm').onchange(); };
-$('#go').onclick = () => { $('#go').blur(); if (T.on && T.mode === 'rec') stopAll(true); else { if (seWant()) seStart(); startRec(); } };
+const goOn = () => { if (T.on && T.mode === 'rec') return; if (seWant()) seStart(); startRec(); };          // 続き：上に置いた物はそのまま
+const goNew = async () => { if (SE.on && SE.nn) await seEnd(false); dkClear(); F = null; $('#found').hidden = true; goOn(); };          // 新しく：前のセッションは Claude に渡し、上を空にして始める
+$('#go').onclick = () => { $('#go').blur(); if (T.on && T.mode === 'rec') stopAll(true); else goNew(); }; $('#dkG').onclick = () => { $('#dkG').blur(); goOn(); };
 $('#vB').oninput = applyVol; $('#vL').oninput = applyVol;
 ['#fStar', '#fSrc', '#fChord'].forEach(s => $(s).onchange = () => { shown = 40; renderLib(); });
 $('#more').onclick = () => { shown += 40; renderLib(); };
@@ -859,7 +865,7 @@ $('#songExport').onclick = async () => { if (!SONG.items.length) return toast('�
 let clearArmed = false;
 $('#songClear').onclick = () => { if (!clearArmed) { clearArmed = true; $('#songClear').textContent = 'もう一度で空にする'; setTimeout(() => { clearArmed = false; $('#songClear').textContent = '空にする'; }, 3000); return; } SONG.items = []; saveSong(); };
 window.addEventListener('keydown', e => { if (curTab !== 'play' || !$('#ed').hidden || !$('#send').hidden || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-  const f = e.code === 'Space' ? () => $('#go').click() : e.key === 'Enter' ? () => dkPlay() : e.key === 'ArrowUp' ? () => dkCap() : /^[1-9]$/.test(e.key) ? () => dkPlay(+e.key - 1) : null; if (f) { e.preventDefault(); if (!e.repeat) f(); } });
+  const f = e.code === 'Space' ? () => (T.on && T.mode === 'rec') || $('#dk').hidden ? $('#go').click() : goOn() : e.key === 'Enter' ? () => dkPlay() : e.key === 'ArrowUp' ? () => dkCap() : /^[1-9]$/.test(e.key) ? () => dkPlay(+e.key - 1) : null; if (f) { e.preventDefault(); if (!e.repeat) f(); } });
 window.__test = { harmonize, guessKey, plan: () => P, setPlan, noteOn: (p, v = 90) => noteOn(p, v), noteOff: p => noteOff(p),
   state: () => ({ T: { on: T.on, mode: T.mode }, take: R.take ? R.take.notes.length : null, found: F ? { a: F.a, cands: F.cands } : null }),
   score: (notes, key, end) => { const prog = progOf(key), chords = progToChords(prog); return scoreTake(notes, { chords, loop: chords.reduce((a, c) => a + c.len, 0), prog }, end); } };

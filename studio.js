@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => { sndLabels(); seUI(); });
 // はじめる〜「終わる」まで：声・弾いた音・流した曲・押した操作を、同じ時計で残す。声は4秒ごとに この画面の中 → Mac の順に控える（途中で落ちても残る）
 const SE = { on: false, sid: '', t0: 0, ev: [], en: 0, mr: null, stream: null, seg: -1, last: 0, mic: '', lv: 0, vt: 0 };
 const seNow = () => Math.round(performance.now() - SE.t0), seCan = () => sndMac(), seWant = () => seCan() && localStorage.getItem('seVoice') !== '0';
-function se(k, o) { if (SE.on) { SE.ev.push({ t: seNow(), k, ...o }); SE.last = performance.now(); } }
+function se(k, o) { if (SE.on) { if (k === 'n') SE.nn++; SE.ev.push({ t: seNow(), k, ...o }); SE.last = performance.now(); } }
 let seDb = null; const seOpen = () => seDb || (seDb = new Promise((ok, ng) => { const r = indexedDB.open('melody-sess', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'k' }); r.onsuccess = () => ok(r.result); r.onerror = () => { seDb = null; ng(r.error); }; }));
 const seTx = async (mode, f) => { const db = await seOpen(); return new Promise((ok, ng) => { const t = db.transaction('q', mode), r = f(t.objectStore('q')); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => ng(t.error); }); };
 async function sePut(sid, f, data) { try { await seTx('readwrite', s => s.put({ k: sid + '/' + f, sid, f, data })); } catch (e) { SE.mem = (SE.mem || []).concat({ k: sid + '/' + f, sid, f, data }); } seFlush(); }
@@ -93,7 +93,7 @@ async function seFlush() {          // 控え → Mac（届いた物から消す
 }
 function seEvents() { if (!SE.ev.length) return; const b = SE.ev; SE.ev = []; sePut(SE.sid, 'e-' + String(SE.en++).padStart(6, '0'), new Blob([JSON.stringify(b)], { type: 'application/json' })); }
 async function seStart() {
-  if (SE.on || !seCan()) return; Object.assign(SE, { on: true, sid: newId('s'), t0: performance.now(), ev: [], en: 0, seg: -1, last: performance.now(), mic: 'open', vt: 0 }); localStorage.setItem('seOpen', JSON.stringify({ sid: SE.sid, n: 0 })); se('start', { at: localIso(), bpm: bpmVal(), snd: sndName(P.snd) }); seUI(); seMic();
+  if (SE.on || !seCan()) return; Object.assign(SE, { on: true, nn: 0, sid: newId('s'), t0: performance.now(), ev: [], en: 0, seg: -1, last: performance.now(), mic: 'open', vt: 0 }); localStorage.setItem('seOpen', JSON.stringify({ sid: SE.sid, n: 0 })); se('start', { at: localIso(), bpm: bpmVal(), snd: sndName(P.snd) }); seUI(); seMic();
 }
 async function seMic() {
   if (!seWant()) { SE.mic = 'off'; seUI(); return; } const sid = SE.sid;
@@ -136,7 +136,7 @@ async function seList() {
   L.forEach((x, k) => {
     const d = document.createElement('details'); d.className = 'ses'; d.open = k === 0; const s = document.createElement('summary'), t = new Date(x.at); s.textContent = `${t.getMonth() + 1}/${t.getDate()} ${pad2(t.getHours())}:${pad2(t.getMinutes())}　${mmss((x.dur || 0) / 1000)}` + (x.state === 'done' ? `　${(x.items || []).length}本` : ''); d.appendChild(s);
     if (x.state !== 'done') { const w = document.createElement('div'); w.className = 'sew'; w.dataset.w = x.sid; w.textContent = seWaitT(x); d.appendChild(w); } else {
-      const y = document.createElement('div'); y.className = 'sey'; y.textContent = x.say || ''; d.appendChild(y); if ((x.items || []).length > 1) { const b = document.createElement('button'); b.className = 'go2'; b.textContent = `この${x.items.length}本で続きを弾く`; b.onclick = () => { dkFrom(x, true); dkTop(); }; d.appendChild(b); } const g = document.createElement('div'); g.className = 'seg2'; d.appendChild(g);
+      const y = document.createElement('div'); y.className = 'sey'; y.textContent = x.say || ''; d.appendChild(y); if ((x.items || []).length > 1) { const b = document.createElement('button'); b.className = 'go2'; b.textContent = `${x.items.length}本とも上に置く`; b.onclick = () => { dkFrom(x, true); dkTop(); }; d.appendChild(b); } const g = document.createElement('div'); g.className = 'seg2'; d.appendChild(g);
       for (const i of x.items || []) { const ph = LIB.find(p => p.id === i.id); if (ph) { const c = card(ph, { quote: i.quote ? `${i.at || ''}「${i.quote}」` : '' }); if (i.note) c.title = i.note; g.appendChild(c); } }
     } box.appendChild(d);
   });
@@ -150,12 +150,13 @@ const seWaitT = x => { const s = Math.max(0, Math.round((Date.now() - new Date(x
 // ================= 上＝聞く／下＝弾く =================
 // 上に取れたメロディーを並べ、押した時だけ1回鳴らす（ビートと録音は止めない）。弾いている途中で「今のを取る」と、上に増える
 const DK = Object.assign({ ids: [], i: 0, sid: '' }, (() => { try { return JSON.parse(localStorage.getItem('deck')) || {}; } catch (e) { return {}; } })(), { on: false, g: null, a: 0, len: 0, tm: 0 });
-const dkKeep = () => localStorage.setItem('deck', JSON.stringify({ ids: DK.ids, i: DK.i, sid: DK.sid })), dkPh = () => LIB.find(p => p.id === DK.ids[DK.i]), dkTop = () => { if (curTab !== 'play') document.querySelector('nav [data-tab=play]').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+const dkKeep = () => localStorage.setItem('deck', JSON.stringify({ ids: DK.ids, i: DK.i, sid: DK.sid, base: DK.base })), dkPh = () => LIB.find(p => p.id === DK.ids[DK.i]), dkTop = () => { if (curTab !== 'play') document.querySelector('nav [data-tab=play]').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 const dkTempo = () => { const ph = dkPh(); if (!ph || T.on && T.mode === 'rec') return; $('#bpm').value = Math.round(ph.bpm || 124); localStorage.setItem('bpm', $('#bpm').value); };
 function dkFrom(x, force) {          // セッションのまとめを上に並べる（同じセッションで自分が取った物は残す）
-  if (!force && (x.sid || '') <= (DK.sid || '')) return; const n = (x.items || []).map(i => i.id).filter(i => LIB.some(p => p.id === i)); if (!n.length) return;
+  if (!force && ((x.sid || '') <= (DK.sid || '') || x.sid < (DK.base || ''))) return; const n = (x.items || []).map(i => i.id).filter(i => LIB.some(p => p.id === i)); if (!n.length) return;
   DK.ids = [...n, ...DK.ids.filter(i => !n.includes(i) && (LIB.find(p => p.id === i) || {}).sess0 === x.sid)].slice(0, 9); DK.i = 0; DK.sid = x.sid; dkStop(); dkKeep(); dkTempo(); dkDraw();
 }
+function dkClear() { dkStop(); DK.ids = []; DK.i = 0; DK.base = newId('s').slice(0, 15); dkKeep(); dkDraw(); }          // 前のまとめが後から届いても、新しく始めた上には割り込ませない
 function dkAuto() { const d = SEL.find(x => x.state === 'done' && (x.items || []).length); if (d && !T.on && !SE.on) dkFrom(d); }
 function dkPut(ph) { if (!LIB.some(p => p.id === ph.id)) LIB.unshift(ph); if (!DK.ids.includes(ph.id)) DK.ids = [...DK.ids, ph.id].slice(-9); DK.i = DK.ids.indexOf(ph.id); dkStop(); if (T.on && T.mode === 'play') stopAll(); dkKeep(); dkTempo(); dkDraw(); dkTop(); }
 function dkDraw() {
@@ -165,7 +166,7 @@ function dkDraw() {
   dkUI(); dkFrame(true);
 }
 const dkOn = () => DK.on || T.on && T.mode === 'play' && T.tl && T.tl.deck;
-function dkUI() { const b = $('#dkP'); if (b) { const t = dkOn() ? '■ とめる' : '▶ 聞く'; if (b.textContent !== t) b.textContent = t; b.classList.toggle('stop', !!dkOn()); } }
+function dkUI() { const b = $('#dkP'); if (b) { const t = dkOn() ? '■ とめる' : '▶ 聞く'; if (b.textContent !== t) b.textContent = t; b.classList.toggle('stop', !!dkOn()); } $('#dkG').hidden = T.on && T.mode === 'rec'; }
 function dkFrame(force) {          // 上の絵と、いま鳴っている所
   const ph = dkPh(); if ($('#dk').hidden || !ph) return; const o = dkOn(); if (!o && !force && !dkFrame.was) return; dkFrame.was = o; const tl = tlOf(ph, null, true); let b = null;
   if (DK.on) b = (ctx.currentTime - (ctx.outputLatency || 0) - DK.a) / SPB; else if (o) b = (ctx.currentTime - (ctx.outputLatency || 0) - T.t0) / SPB; drawRoll($('#dkR'), tl, { scale: ph.key ? scaleOf(ph.key) : null, playhead: b });

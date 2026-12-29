@@ -151,3 +151,9 @@ header{flex-wrap:wrap;row-gap:6px}nav button,.logo,#sePill b,#seM,#sePill button
 }
 #edAskTo:empty{display:none}
 @media (max-width:640px){#dk{padding:6px 10px 10px;margin-bottom:8px}#dkT{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.dkc{flex:none;max-width:200px}#dkE{display:none}#dk canvas.roll{height:56px}#low canvas.roll{height:64px;margin-bottom:6px}.dkh{margin:2px 0 5px}#dkP{padding:8px 14px;min-width:96px}#midi:not(.ok){display:none}}
+
+/* 仮提出・新しく弾く */
+.fin.half{background:#3a2a12;color:#ffcf7a}.finc.kari{border-style:dashed;border-color:#8a6d33;background:var(--panel)}#dkG{border-color:var(--gold);color:var(--gold);font-weight:700}#dkG[hidden]{display:none}#dkP{font-weight:700}.finc>.row .fin{background:#c98a2e;color:#1a1005}
+.card .row{gap:5px}.card .row button{padding:6px 9px}.grid,.seg2{grid-template-columns:repeat(auto-fill,minmax(390px,1fr))}
+@media (max-width:640px){.grid,.seg2{grid-template-columns:1fr}.card .row .ez{display:none}.logo{display:none}nav{display:flex;flex:1;justify-content:space-between}nav button{padding:7px 7px;font-size:13.5px}#dkG{padding:8px 12px}}
+.finc>.row button,.finc>.row .cb{font-size:13px;padding:7px 11px}

@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=817bee20">
+<link rel="stylesheet" href="style.css?v=36df4cd3">
 </head>
 <body>
 <header>
@@ -21,6 +21,7 @@
   <nav>
     <button data-tab="play" class="on">弾く<i id="seDot" hidden></i></button>
     <button data-tab="lib">メロディー <span id="libN"></span></button>
+    <button data-tab="kari">仮提出 <span id="kariN"></span></button>
     <button data-tab="fin">本提出 <span id="finN"></span></button>
     <button data-tab="song">曲</button>
   </nav>
@@ -32,7 +33,7 @@
 <main>
 <section id="play" class="tab on">
   <div class="bar top">
-    <button id="go" class="big" title="スペース">▶ はじめる</button>
+    <button id="go" class="big">● 新しく弾く</button>
     <span class="tmp" title="テンポ"><button id="bpmD" class="sm">−</button><input id="bpm" type="number" min="40" max="220" inputmode="numeric"><button id="bpmU" class="sm">＋</button></span>
     <button id="sndB" class="sndb" title="鍵盤の音"></button>
     <select id="beatSel" title="ビート"></select>
@@ -56,7 +57,7 @@
     <div class="pos"><div class="lbl">小節</div><div id="barN">–</div></div>
   </div>
   <div id="dk" hidden>
-    <div class="dkh"><b>聞く</b><span id="dkT"></span><button id="dkE">整える</button><button id="dkP" class="big" title="Enter"></button></div>
+    <div class="dkh"><b>聞く</b><span id="dkT"></span><button id="dkE">整える</button><button id="dkP" title="Enter"></button><button id="dkG" title="スペース">● 続きを弾く</button></div>
     <canvas id="dkR" class="roll"></canvas>
   </div>
   <div id="low">
@@ -81,6 +82,7 @@
   <button id="more" class="more">もっと見る</button>
 </section>
 
+<section id="kari" class="tab"><div id="kariBox"></div></section>
 <section id="fin" class="tab"><div id="finBox"></div></section>
 
 <section id="song" class="tab">
@@ -112,7 +114,7 @@
     <span class="pop"><button id="edOpsB">編集 ▾</button><span class="popm" id="edOps" hidden><button id="edDel">消す<i>⌫</i></button><button id="edCopy">コピー<i>⌘C</i></button><button id="edPaste">貼り付け<i>⌘V</i></button><button id="edDup">右へくり返す<i>⌘R</i></button><button id="edDup4" hidden>4回にする</button><button id="edLeg" hidden>つなげる</button><hr><button id="edBasB">メロディー ⇄ ベース</button></span></span>
     <span class="pop"><button id="edChP">コード ▾</button><span class="popm" id="edChM" hidden><button id="edChoB">合うコードを3案</button><label>大きさ <input id="edCv" type="range" min="0" max="200" value="110"></label></span></span>
     <span class="seg"><button id="edZo" title="⌘←">－</button><button id="edZi" title="⌘→">＋</button></span>
-    <span class="sp"></span><button id="edNew">別に保存</button><button id="edFin" class="fin">本提出にする</button><button id="edSave" class="big" title="⌘S">保存</button>
+    <span class="sp"></span><button id="edNew">別に保存</button><button id="edFin" class="fin">提出 ▾</button><button id="edSave" class="big" title="⌘S">保存</button>
   </div>
   <canvas id="edRoll"></canvas>
   <div id="edTakes" class="edb" hidden></div>
@@ -134,11 +136,11 @@
  <div class="lbb"><div id="lbC"></div><div id="lbS"></div></div>
 </aside>
 <div id="toast"></div>
-<script>window.VER="817bee20"</script>
-<script src="web.js?v=817bee20"></script>
-<script src="app.js?v=817bee20"></script>
-<script src="studio.js?v=817bee20"></script>
-<script src="edit.js?v=817bee20"></script>
-<script src="send.js?v=817bee20"></script>
+<script>window.VER="36df4cd3"</script>
+<script src="web.js?v=36df4cd3"></script>
+<script src="app.js?v=36df4cd3"></script>
+<script src="studio.js?v=36df4cd3"></script>
+<script src="edit.js?v=36df4cd3"></script>
+<script src="send.js?v=36df4cd3"></script>
 </body>
 </html>
