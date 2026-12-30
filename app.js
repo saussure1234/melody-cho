@@ -66,9 +66,10 @@ async function tabLeft(base) { const live = await tabsLive(), o = []; for (let i
 const FR = { front: { tab: '', at: 0 }, rec: { tab: '', at: 0 }, t0: 0, sess: 0 };
 const frNew = (k, v) => { if (v && typeof v.at === 'number' && v.at > FR[k].at) FR[k] = { tab: String(v.tab || ''), at: v.at }; }, frRead = () => { for (const k of ['front', 'rec']) try { frNew(k, JSON.parse(localStorage.getItem('fr-' + k))); } catch (e) { } };
 const frRec = () => { frRead(); return FR.rec.tab && Date.now() - FR.rec.at < 8000 ? FR.rec.tab : ''; }, frMine = () => { const r = frRec(); return r ? r === TAB : !FR.front.tab || FR.front.tab === TAB; };
-const frSrv = body => { if (typeof seCan === 'function' && !seCan()) return Promise.resolve(null); const c = new AbortController(), t = setTimeout(() => c.abort(), 1500); return fetch((window.WEBAPI ? 'http://127.0.0.1:8765' : '') + '/api/front', { ...(body ? { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}), signal: c.signal, ...(window.WEBAPI ? { targetAddressSpace: 'loopback' } : {}) }).then(r => r.json()).catch(() => null).finally(() => clearTimeout(t)); };          // 別のブラウザの画面とは、Mac を通して譲り合う
+const frSrv = body => { if (typeof seCan === 'function' && !seCan()) return Promise.resolve(null); const c = new AbortController(), t = setTimeout(() => c.abort(), 1500); return fetch((window.WEBAPI ? 'http://127.0.0.1:8765' : '') + '/api/front' + (body ? '' : `?tab=${TAB}&midi=${midiOk ? 1 : 0}&n=${FR.n || 0}&all=${FR.all || 0}&mine=${frMine() ? 1 : 0}&vis=${document.hidden ? 0 : 1}&st=${encodeURIComponent(FR.st || '')}&ver=${window.VER || ''}`), { ...(body ? { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}), signal: c.signal, ...(window.WEBAPI ? { targetAddressSpace: 'loopback' } : {}) }).then(r => r.json()).catch(() => null).finally(() => clearTimeout(t)); };          // 別のブラウザの画面とは、Mac を通して譲り合う
 function frSet(k, tab) { FR[k] = { tab, at: Math.max(Date.now(), FR[k].at + 1) }; try { localStorage.setItem('fr-' + k, JSON.stringify(FR[k])); } catch (e) { } if (BCH) BCH.postMessage({ k, v: FR[k] }); frSrv({ [k]: FR[k] }); }
-function frClaim() { frRead(); if (FR.front.tab !== TAB) frSet('front', TAB); frShow(); }
+function frClaim() { if (!midiOk) return; frRead();          // 鍵盤が使えない画面は、鍵盤を取らない
+  if (FR.front.tab !== TAB) frSet('front', TAB); frShow(); }
 function frShow() { const el = $('#midi'); if (!el || !midiOk) return; el.textContent = frMine() ? '● ' + FR.names : FR.names + '（いまは別の画面に入ります）'; el.classList.toggle('ok', frMine()); }
 function frYield(rec) {          // ほかの画面が録音か再生を始めた
   if (!T.on && !(rec && SE.on)) return; if (!rec && (T.mode === 'rec' || ED.rec)) return; const wasRec = T.mode === 'rec' || !!ED.rec;
@@ -499,20 +500,21 @@ async function initMIDI() {
   if (!navigator.requestMIDIAccess) { el.textContent = ''; return; }
   const say = t => { el.className = 'ask'; el.textContent = t; if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) { const a = document.createElement('a'); a.href = 'https://saussure1234.github.io/melody-cho/'; a.textContent = 'いつもの画面を開く'; el.append('　', a); } };
   let st = null; try { st = await navigator.permissions.query({ name: 'midi', sysex: true }); st.onchange = () => { if (st.state === 'granted' && !midiOk) initMIDI(); }; } catch (e) { }
-  if (st && st.state === 'prompt') say('鍵盤：左上に出る「許可」を押してください');
+  FR.st = 'perm:' + (st && st.state); if (st && st.state === 'prompt') say('鍵盤：左上に出る「許可」を押してください');
   try {
     const acc = await navigator.requestMIDIAccess(); el.className = '';
     const bind = () => {
       const ns = [];
       for (const inp of acc.inputs.values()) { inp.onmidimessage = onMidi; ns.push(inp.name); }
       FR.names = ns.join('、'); midiOk = ns.length > 0; el.classList.toggle('ok', midiOk);
-      if (midiOk) frShow(); else el.textContent = '鍵盤なし';
+      FR.st = 'ok:' + ns.join(','); if (midiOk) { if (document.hasFocus()) frClaim(); frShow(); } else el.textContent = '鍵盤なし';
     };
     bind(); acc.onstatechange = bind;
-  } catch (e) { say('鍵盤の許可がありません（アドレス欄の左のマークから許可できます）'); }
+  } catch (e) { FR.st = String(e && e.name); say('鍵盤の許可がありません（アドレス欄の左のマークから許可できます）'); }
 }
 function onMidi(e) {
   const [st, d1, d2] = e.data, ty = st & 0xF0;
+  if (ty === 0x90 && d2) { FR.all = (FR.all || 0) + 1; if (frMine()) FR.n = (FR.n || 0) + 1; }
   if (!frMine()) { if ((ty === 0x80 || ty === 0x90 && !d2) && pressed.has(d1)) noteOff(d1, e.timeStamp); else if (ty === 0xB0 && d1 === 64 && d2 < 64 && R.sustain) sustain(false, e.timeStamp); return; }          // 別の画面で弾いている（押しっぱなしの音だけ離す）
   if (ty === 0x90 && d2 > 0) noteOn(d1, d2, e.timeStamp);
   else if (ty === 0x80 || (ty === 0x90 && d2 === 0)) noteOff(d1, e.timeStamp);
