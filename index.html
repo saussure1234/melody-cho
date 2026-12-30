@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=43383792">
+<link rel="stylesheet" href="style.css?v=b6986cb5">
 </head>
 <body>
 <header>
@@ -25,7 +25,7 @@
     <button data-tab="fin">本提出 <span id="finN"></span></button>
     <button data-tab="song">曲</button>
   </nav>
-  <div id="sePill" hidden><i></i><b id="seT"></b><span id="seL"><u></u></span><span id="seM"></span><button id="seX">終わる</button></div>
+  <div id="sePill" hidden><i></i><b id="seT"></b><span id="seL"><u></u></span><span id="seM"></span><button id="seC" title="この回は残さない・Claude にも渡さない">キャンセル</button><button id="seX">■ とめる</button></div>
   <button id="seW" hidden></button>
   <div id="midi"></div>
 </header>
@@ -33,7 +33,7 @@
 <main>
 <section id="play" class="tab on">
   <div class="bar top">
-    <button id="go" class="big">● 新しく弾く</button>
+    <button id="go" class="big">● 新しく弾く</button><button id="goX" hidden title="この回は残さない・Claude にも渡さない">キャンセル</button>
     <span class="tmp" title="テンポ"><button id="bpmD" class="sm">−</button><input id="bpm" type="number" min="40" max="220" inputmode="numeric"><button id="bpmU" class="sm">＋</button></span>
     <button id="sndB" class="sndb" title="鍵盤の音"></button>
     <select id="beatSel" title="ビート"></select>
@@ -136,11 +136,11 @@
  <div class="lbb"><div id="lbC"></div><div id="lbS"></div></div>
 </aside>
 <div id="toast"></div>
-<script>window.VER="43383792"</script>
-<script src="web.js?v=43383792"></script>
-<script src="app.js?v=43383792"></script>
-<script src="studio.js?v=43383792"></script>
-<script src="edit.js?v=43383792"></script>
-<script src="send.js?v=43383792"></script>
+<script>window.VER="b6986cb5"</script>
+<script src="web.js?v=b6986cb5"></script>
+<script src="app.js?v=b6986cb5"></script>
+<script src="studio.js?v=b6986cb5"></script>
+<script src="edit.js?v=b6986cb5"></script>
+<script src="send.js?v=b6986cb5"></script>
 </body>
 </html>

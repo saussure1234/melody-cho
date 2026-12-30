@@ -106,11 +106,11 @@ async function seMic() {
   } catch (e) { SE.mic = e && e.name === 'NotAllowedError' ? 'deny' : 'none'; se('nomic', { why: String(e && e.name) }); }
   seUI();
 }
-async function seEnd(auto) {
+async function seEnd(auto, cancel) {
   if (!SE.on) return; if (T.on && (T.mode === 'rec' || T.mode === 'edit')) { if (T.mode === 'rec') stopAll(true); else edStop(); }
-  const sid = SE.sid, dur = seNow(); se('end', { auto: !!auto }); SE.on = false; const mr = SE.mr; SE.mr = null; const nev = SE.ev; SE.ev = nev; seEvents();
+  const sid = SE.sid, dur = seNow(); se('end', { auto: !!auto, ...(cancel ? { cancel: true } : {}) }); SE.on = false; seUI(); const mr = SE.mr; SE.mr = null; const nev = SE.ev; SE.ev = nev; seEvents();
   if (mr && mr.state !== 'inactive') await new Promise(r => { const p = mr.onstop; mr.onstop = () => { if (p) p(); setTimeout(r, 60); }; mr.stop(); setTimeout(r, 2500); }); if (SE.stream) for (const t of SE.stream.getTracks()) { t.onended = null; t.stop(); } SE.stream = null; SE.mic = '';
-  await sePut(sid, 'z', new Blob([JSON.stringify({ dur, at: localIso(), auto: !!auto })], { type: 'application/json' })); localStorage.removeItem('seOpen:' + TAB); seUI(); toast('Claude に渡しました'); SEL.unshift({ sid, at: localIso(), dur, state: 'wait' }); seList();
+  await sePut(sid, 'z', new Blob([JSON.stringify({ dur, at: localIso(), auto: !!auto, ...(cancel ? { cancel: true } : {}) })], { type: 'application/json' })); localStorage.removeItem('seOpen:' + TAB); seUI(); if (cancel) return; toast('Claude に渡しました'); SEL.unshift({ sid, at: localIso(), dur, state: 'wait' }); seList();
 }
 function seChip() {          // 画面の上：まとめ中／できた
   const b = $('#seW'); if (!b) return; const w = SEL.find(x => x.state !== 'done'), seen = localStorage.getItem('seSeen') || '', d = SEL.find(x => x.state === 'done'); if (SE.on || !w && (!d || d.sid <= seen)) { b.hidden = true; return; }
@@ -118,7 +118,7 @@ function seChip() {          // 画面の上：まとめ中／できた
 }
 function seSee() { if (edOpenNow()) return toast('整える画面を閉じると見られます'); if (curTab !== 'play') document.querySelector('nav [data-tab=play]').click(); const d = SEL.find(x => x.state === 'done'); if (d && !SEL.some(x => x.state !== 'done')) localStorage.setItem('seSeen', d.sid); seChip(); requestAnimationFrame(() => $('#sess').scrollIntoView({ behavior: 'smooth', block: 'start' })); }
 function seUI() {
-  const p = $('#sePill'); if (!p) return; p.hidden = !SE.on; $('#seGo').hidden = SE.on || !seCan(); $('#seVo').checked = localStorage.getItem('seVoice') !== '0'; $('#seVoW').hidden = !seCan(); if (!SE.on) return;
+  const p = $('#sePill'); if (!p) return; p.hidden = !SE.on; $('#seX').hidden = $('#seC').hidden = T.on && T.mode === 'rec'; $('#seGo').hidden = SE.on || !seCan(); $('#seVo').checked = localStorage.getItem('seVoice') !== '0'; $('#seVoW').hidden = !seCan(); if (!SE.on) return;
   $('#seT').textContent = mmss(seNow() / 1000); const m = { on: '', open: 'マイク…', off: '声なし', deny: '声は録れていません（マイクの許可なし）', none: '声は録れていません（マイクなし）', lost: 'マイクが外れました' }[SE.mic] || ''; $('#seM').textContent = SE.bad > 3 ? 'Mac に届いていません（控えあり）' : m; $('#seM').className = /録れて|外れ|届いて/.test($('#seM').textContent) ? 'ng' : ''; $('#seL').hidden = SE.mic !== 'on'; p.title = SE.micName || '';
 }
 setInterval(() => { seChip(); if (!T.on && !SE.on) dkAuto(); if (SE.on) { seUI(); if (T.on || pressed.size) SE.last = performance.now(); if (performance.now() - SE.last > 8 * 60000) seEnd(true); } }, 1000);

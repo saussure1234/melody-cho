@@ -488,7 +488,7 @@ function showFound() {
 }
 function updateGo() {
   const rec = T.on && T.mode === 'rec';
-  $('#go').textContent = rec ? '■ とめる' : '● 新しく弾く'; $('#go').classList.toggle('stop', rec);
+  $('#go').textContent = rec ? '■ とめる' : '● 新しく弾く'; $('#go').classList.toggle('stop', rec); $('#goX').hidden = !rec; if (typeof seUI === 'function' && $('#seX')) $('#seX').hidden = $('#seC').hidden = rec;
   $('#songPlay').textContent = T.on && T.mode === 'play' && T.song ? '■ とめる' : '▶ 通して聴く'; if (typeof dkUI === 'function') dkUI();
 }
 
@@ -888,7 +888,12 @@ $('#bpm').onchange = () => { $('#bpm').value = bpmVal(); localStorage.setItem('b
 for (const [id, d] of [['#bpmD', -1], ['#bpmU', 1]]) $(id).onclick = () => { $('#bpm').value = bpmVal() + d; $('#bpm').onchange(); };
 const goOn = () => { if (T.on && T.mode === 'rec') return; if (seWant()) seStart(); startRec(); };          // 続き：上に置いた物はそのまま
 const goNew = async () => { if (SE.on && SE.nn) await seEnd(false); dkClear(); F = null; $('#found').hidden = true; goOn(); };          // 新しく：前のセッションは Claude に渡し、上を空にして始める
-$('#go').onclick = () => { $('#go').blur(); if (T.on && T.mode === 'rec') stopAll(true); else goNew(); }; $('#dkG').onclick = () => { $('#dkG').blur(); goOn(); };
+// 止めるのは1回だけ（12-30 So「2個押さないと止まらない」）：録音もセッションも一緒に終わり、Claude に渡る
+const goStop = () => { stopAll(true); if (SE.on) seEnd(false); };
+// キャンセル：この回は残さず、Claude にも渡さない（中身は Mac のごみ箱に残るので、間違えて押しても戻せる）
+const goCancel = async () => { const tk = T.on && T.mode === 'rec' ? R.take : null, ph = tk && tk.notes.length ? takeObj(tk, heardBeat()) : null; if (tk) { R.take = null; R.open.clear(); stopAll(false); } const w = SE.on ? seEnd(false, true) : null; toast('キャンセルしました'); if (ph) { await push(ph); await api('/api/trash', { id: ph.id }).catch(() => { }); LIB = LIB.filter(p => p.id !== ph.id); libDirty = true; } await w; };
+$('#goX').onclick = () => { $('#goX').blur(); goCancel(); }; $('#seC').onclick = () => { $('#seC').blur(); goCancel(); };
+$('#go').onclick = () => { $('#go').blur(); if (T.on && T.mode === 'rec') goStop(); else goNew(); }; $('#dkG').onclick = () => { $('#dkG').blur(); goOn(); };
 $('#vB').oninput = applyVol; $('#vL').oninput = applyVol;
 ['#fStar', '#fSrc', '#fChord'].forEach(s => $(s).onchange = () => { shown = 40; renderLib(); });
 $('#more').onclick = () => { shown += 40; renderLib(); };
