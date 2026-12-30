@@ -52,6 +52,35 @@ async function api(path, body, ms = 8000) {
   } finally { clearTimeout(t); }
 }
 // ---- 保存は「まずこの画面の中（ブラウザの保存領域）→ サーバー」。サーバーが止まっていても消えず、つながったら自動で送り直す ----
+// ================= 画面を何個開いても、ぶつからないように（12-30 So） =================
+// ・1枚ごとに名札（TAB）を持ち、途中の控えは名札ごとに分ける
+// ・鍵盤の音は、録音中の画面 → 無ければ最後に触った画面、の1つだけに入る
+// ・どこかで録音を始めたら、ほかの画面は保存して止まる（再生を始めた時は、録音中の画面は止めない）
+const INST = Math.random().toString(36).slice(2, 10), LK = navigator.locks, BCH = window.BroadcastChannel ? new BroadcastChannel('melody') : null;
+let TAB = sessionStorage.getItem('tab') || INST;
+const holdTab = id => new Promise(r => { LK.request('tab:' + id, { ifAvailable: true }, l => { r(!!l); return l ? new Promise(() => { }) : null; }).catch(() => r(true)); });
+const TABOK = (async () => { if (LK && !(await holdTab(TAB))) { await new Promise(r => setTimeout(r, 350)); if (!(await holdTab(TAB))) { TAB = INST; await holdTab(TAB); } } sessionStorage.setItem('tab', TAB); })();          // 画面を複製すると名札も写るので、使われていたら新しくする
+async function tabsLive() { if (!LK) return null; try { return new Set((await LK.query()).held.map(l => l.name).filter(n => n.startsWith('tab:')).map(n => n.slice(4))); } catch (e) { return null; } }
+// もう開いていない画面が残した控え（新しい順）。古い版の名札なしの控えも含む
+async function tabLeft(base) { const live = await tabsLive(), o = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== base && !k.startsWith(base + ':')) continue; const id = k === base ? '' : k.slice(base.length + 1); if (id !== TAB && (id === '' || live && !live.has(id))) { let at = 0; try { at = JSON.parse(localStorage.getItem(k)).at || 0; } catch (e) { } o.push({ k, at }); } } return o.sort((a, b) => b.at - a.at).map(x => x.k); }
+const FR = { front: { tab: '', at: 0 }, rec: { tab: '', at: 0 }, t0: 0, sess: 0 };
+const frNew = (k, v) => { if (v && typeof v.at === 'number' && v.at > FR[k].at) FR[k] = { tab: String(v.tab || ''), at: v.at }; }, frRead = () => { for (const k of ['front', 'rec']) try { frNew(k, JSON.parse(localStorage.getItem('fr-' + k))); } catch (e) { } };
+const frRec = () => { frRead(); return FR.rec.tab && Date.now() - FR.rec.at < 8000 ? FR.rec.tab : ''; }, frMine = () => { const r = frRec(); return r ? r === TAB : !FR.front.tab || FR.front.tab === TAB; };
+const frSrv = body => { if (typeof seCan === 'function' && !seCan()) return Promise.resolve(null); const c = new AbortController(), t = setTimeout(() => c.abort(), 1500); return fetch((window.WEBAPI ? 'http://127.0.0.1:8765' : '') + '/api/front', { ...(body ? { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}), signal: c.signal, ...(window.WEBAPI ? { targetAddressSpace: 'loopback' } : {}) }).then(r => r.json()).catch(() => null).finally(() => clearTimeout(t)); };          // 別のブラウザの画面とは、Mac を通して譲り合う
+function frSet(k, tab) { FR[k] = { tab, at: Math.max(Date.now(), FR[k].at + 1) }; try { localStorage.setItem('fr-' + k, JSON.stringify(FR[k])); } catch (e) { } if (BCH) BCH.postMessage({ k, v: FR[k] }); frSrv({ [k]: FR[k] }); }
+function frClaim() { frRead(); if (FR.front.tab !== TAB) frSet('front', TAB); frShow(); }
+function frShow() { const el = $('#midi'); if (!el || !midiOk) return; el.textContent = frMine() ? '● ' + FR.names : FR.names + '（いまは別の画面に入ります）'; el.classList.toggle('ok', frMine()); }
+function frYield(rec) {          // ほかの画面が録音か再生を始めた
+  if (!T.on && !(rec && SE.on)) return; if (!rec && (T.mode === 'rec' || ED.rec)) return; const wasRec = T.mode === 'rec' || !!ED.rec;
+  if (rec && SE.on) { seEnd(true); toast('別の画面で録音を始めたので、ここは保存して止めました'); return; }
+  if (T.mode === 'edit') edStop(); else stopAll(T.mode === 'rec'); if (wasRec) toast('別の画面で録音を始めたので、ここは保存して止めました');
+}
+function frGot(k, v) { const old = FR.rec.at, was = FR.rec.tab; frNew(k, v); if (k === 'rec' && FR.rec.tab && FR.rec.tab !== TAB && (FR.rec.at > old && FR.rec.tab !== was) && Date.now() - FR.rec.at < 8000) frYield(true); frShow(); }
+if (BCH) BCH.onmessage = e => { const m = e.data || {}; if (m.k === 'front' || m.k === 'rec') frGot(m.k, m.v); else if (m.k === 'play' && m.tab !== TAB) frYield(false); else if (m.k === 'lib') { libDirty = true; if (!document.hidden && curTab !== 'play' && !edOpenNow() && !T.on) loadLib(); } };
+for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => frClaim(), true);
+window.addEventListener('focus', () => frClaim());
+window.addEventListener('pagehide', () => { frRead(); if (FR.rec.tab === TAB) frSet('rec', ''); if (FR.front.tab === TAB) frSet('front', ''); });
+setInterval(async () => { if (FR.rec.tab === TAB && T.on) frSet('rec', TAB); if (document.hidden && !T.on && !SE.on) return; const j = await frSrv(); if (j && j.rec) { frGot('rec', j.rec); frGot('front', j.front); } frShow(); }, 2000);
 const PEND = 'melody-pending:';
 function keepLocal(ph) { try { localStorage.setItem(PEND + ph.id, JSON.stringify(ph)); return true; } catch (e) { setSaveState(false, '画面の中の控えがいっぱいです'); return false; } }
 function pendingKeys() { const ks = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(PEND)) ks.push(k); } return ks; }
@@ -62,7 +91,7 @@ async function push(ph) {
     if (r && r.ok) {
       const cur = localStorage.getItem(PEND + ph.id);
       if (cur && (JSON.parse(cur).rev || 0) <= (ph.rev || 0)) localStorage.removeItem(PEND + ph.id);
-      libDirty = true; setSaveState(true); return true;
+      libDirty = true; setSaveState(true); if (BCH) BCH.postMessage({ k: 'lib' }); return true;
     }
   } catch (e) { }
   setSaveState(false); return false;
@@ -259,6 +288,7 @@ function startTransport(tl, mode, countIn, card) {
     leadOff(leadOn(T.lbus, n.p, n.v, ts, tl.snd && tl.snd.m), ts + Math.max(0.05, n.d * SPB));
   }
   se('tr', { m: mode, id: mode === 'rec' ? R.take.id : mode === 'edit' ? ED.ph.id : tl.id || '', title: tl.title || '', bpm: BPM, t0: seNow() + Math.round((T.t0 - ctx.currentTime + (ctx.outputLatency || 0)) * 1000), ...(mode === 'edit' ? { a: ED.a, b: ED.b, p0: ED.p0, rec: !!countIn, part: ED.part } : {}) });
+  if (mode === 'rec' || mode === 'edit' && countIn) frSet('rec', TAB); else if (BCH) BCH.postMessage({ k: 'play', tab: TAB }); frShow();
   T.timer = setInterval(pump, 25); pump();
   if (card) card.classList.add('playing');
   updateGo();
@@ -271,7 +301,7 @@ function stopAll(extract = false) {
   b.gain.setTargetAtTime(0, now, 0.02); l.gain.setTargetAtTime(0, now, 0.02);
   setTimeout(() => { b.disconnect(); l.disconnect(); }, 300);
   if (T.card) T.card.classList.remove('playing');
-  T.on = false; T.mode = null; T.card = null;
+  T.on = false; T.mode = null; T.card = null; if (FR.rec.tab === TAB) { frSet('rec', ''); frShow(); }
   updateGo();
 }
 
@@ -467,19 +497,23 @@ let midiOk = false;
 async function initMIDI() {
   const el = $('#midi');
   if (!navigator.requestMIDIAccess) { el.textContent = ''; return; }
+  const say = t => { el.className = 'ask'; el.textContent = t; if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) { const a = document.createElement('a'); a.href = 'https://saussure1234.github.io/melody-cho/'; a.textContent = 'いつもの画面を開く'; el.append('　', a); } };
+  let st = null; try { st = await navigator.permissions.query({ name: 'midi', sysex: true }); st.onchange = () => { if (st.state === 'granted' && !midiOk) initMIDI(); }; } catch (e) { }
+  if (st && st.state === 'prompt') say('鍵盤：左上に出る「許可」を押してください');
   try {
-    const acc = await navigator.requestMIDIAccess();
+    const acc = await navigator.requestMIDIAccess(); el.className = '';
     const bind = () => {
       const ns = [];
       for (const inp of acc.inputs.values()) { inp.onmidimessage = onMidi; ns.push(inp.name); }
-      el.textContent = ns.length ? '● ' + ns.join('、') : '鍵盤なし';
-      el.classList.toggle('ok', ns.length > 0); midiOk = ns.length > 0;
+      FR.names = ns.join('、'); midiOk = ns.length > 0; el.classList.toggle('ok', midiOk);
+      if (midiOk) frShow(); else el.textContent = '鍵盤なし';
     };
     bind(); acc.onstatechange = bind;
-  } catch (e) { el.textContent = '鍵盤が使えません'; el.title = 'アドレス欄の左のマークから許可できます'; }
+  } catch (e) { say('鍵盤の許可がありません（アドレス欄の左のマークから許可できます）'); }
 }
 function onMidi(e) {
   const [st, d1, d2] = e.data, ty = st & 0xF0;
+  if (!frMine()) { if ((ty === 0x80 || ty === 0x90 && !d2) && pressed.has(d1)) noteOff(d1, e.timeStamp); else if (ty === 0xB0 && d1 === 64 && d2 < 64 && R.sustain) sustain(false, e.timeStamp); return; }          // 別の画面で弾いている（押しっぱなしの音だけ離す）
   if (ty === 0x90 && d2 > 0) noteOn(d1, d2, e.timeStamp);
   else if (ty === 0x80 || (ty === 0x90 && d2 === 0)) noteOff(d1, e.timeStamp);
   else if (ty === 0xB0 && d1 === 64) sustain(d2 >= 64, e.timeStamp);
@@ -872,4 +906,4 @@ window.__test = { harmonize, guessKey, plan: () => P, setPlan, noteOn: (p, v = 9
 document.addEventListener("pointerdown", () => { audio(); if (ctx.state !== "running") ctx.resume(); sndNeed([P.snd]); });
 setInterval(() => { if (pendingKeys().length) flushPending(); }, 5000);
 window.addEventListener('beforeunload', e => { if (pendingKeys().length || (T.on && T.mode === 'rec') || SE.on) { e.preventDefault(); e.returnValue = ''; } });
-initTouch(); initMIDI(); flushPending().then(loadLib); requestAnimationFrame(frame);
+if (document.hasFocus()) frClaim(); initTouch(); initMIDI(); flushPending().then(loadLib); requestAnimationFrame(frame);

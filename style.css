@@ -6,7 +6,7 @@ header{display:flex;align-items:center;gap:20px;padding:10px 18px;border-bottom:
 nav button{background:none;border:0;color:var(--dim);font-size:15px;padding:6px 12px;cursor:pointer;border-radius:6px}
 nav button.on{color:var(--bg);background:var(--gold)}
 #midi{margin-left:auto;color:var(--dim);font-size:12px}
-#midi.ok{color:var(--gold)}
+#midi.ok{color:var(--gold)}#midi.ask{color:#ff8f6b;font-weight:600}#midi a{color:var(--gold)}
 main{padding:14px 18px 60px}
 .tab{display:none}.tab.on{display:block}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:12px}
@@ -150,7 +150,7 @@ header{flex-wrap:wrap;row-gap:6px}nav button,.logo,#sePill b,#seM,#sePill button
   .popm{position:fixed;left:8px;right:8px;top:auto;bottom:8px}
 }
 #edAskTo:empty{display:none}
-@media (max-width:640px){#dk{padding:6px 10px 10px;margin-bottom:8px}#dkT{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.dkc{flex:none;max-width:200px}#dkE{display:none}#dk canvas.roll{height:56px}#low canvas.roll{height:64px;margin-bottom:6px}.dkh{margin:2px 0 5px}#dkP{padding:8px 14px;min-width:96px}#midi:not(.ok){display:none}}
+@media (max-width:640px){#dk{padding:6px 10px 10px;margin-bottom:8px}#dkT{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.dkc{flex:none;max-width:200px}#dkE{display:none}#dk canvas.roll{height:56px}#low canvas.roll{height:64px;margin-bottom:6px}.dkh{margin:2px 0 5px}#dkP{padding:8px 14px;min-width:96px}#midi:not(.ok):not(.ask){display:none}}
 
 /* 仮提出・新しく弾く */
 .fin.half{background:#3a2a12;color:#ffcf7a}.finc.kari{border-style:dashed;border-color:#8a6d33;background:var(--panel)}#dkG{border-color:var(--gold);color:var(--gold);font-weight:700}#dkG[hidden]{display:none}#dkP{font-weight:700}.finc>.row .fin{background:#c98a2e;color:#1a1005}

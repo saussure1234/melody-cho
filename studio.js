@@ -93,7 +93,7 @@ async function seFlush() {          // 控え → Mac（届いた物から消す
 }
 function seEvents() { if (!SE.ev.length) return; const b = SE.ev; SE.ev = []; sePut(SE.sid, 'e-' + String(SE.en++).padStart(6, '0'), new Blob([JSON.stringify(b)], { type: 'application/json' })); }
 async function seStart() {
-  if (SE.on || !seCan()) return; Object.assign(SE, { on: true, nn: 0, sid: newId('s'), t0: performance.now(), ev: [], en: 0, seg: -1, last: performance.now(), mic: 'open', vt: 0 }); localStorage.setItem('seOpen', JSON.stringify({ sid: SE.sid, n: 0 })); se('start', { at: localIso(), bpm: bpmVal(), snd: sndName(P.snd) }); seUI(); seMic();
+  if (SE.on || !seCan()) return; Object.assign(SE, { on: true, nn: 0, sid: newId('s'), t0: performance.now(), ev: [], en: 0, seg: -1, last: performance.now(), mic: 'open', vt: 0 }); localStorage.setItem('seOpen:' + TAB, JSON.stringify({ sid: SE.sid, n: 0, at: Date.now() })); se('start', { at: localIso(), bpm: bpmVal(), snd: sndName(P.snd) }); seUI(); seMic();
 }
 async function seMic() {
   if (!seWant()) { SE.mic = 'off'; seUI(); return; } const sid = SE.sid;
@@ -110,7 +110,7 @@ async function seEnd(auto) {
   if (!SE.on) return; if (T.on && (T.mode === 'rec' || T.mode === 'edit')) { if (T.mode === 'rec') stopAll(true); else edStop(); }
   const sid = SE.sid, dur = seNow(); se('end', { auto: !!auto }); SE.on = false; const mr = SE.mr; SE.mr = null; const nev = SE.ev; SE.ev = nev; seEvents();
   if (mr && mr.state !== 'inactive') await new Promise(r => { const p = mr.onstop; mr.onstop = () => { if (p) p(); setTimeout(r, 60); }; mr.stop(); setTimeout(r, 2500); }); if (SE.stream) for (const t of SE.stream.getTracks()) { t.onended = null; t.stop(); } SE.stream = null; SE.mic = '';
-  await sePut(sid, 'z', new Blob([JSON.stringify({ dur, at: localIso(), auto: !!auto })], { type: 'application/json' })); localStorage.removeItem('seOpen'); seUI(); toast('Claude に渡しました'); SEL.unshift({ sid, at: localIso(), dur, state: 'wait' }); seList();
+  await sePut(sid, 'z', new Blob([JSON.stringify({ dur, at: localIso(), auto: !!auto })], { type: 'application/json' })); localStorage.removeItem('seOpen:' + TAB); seUI(); toast('Claude に渡しました'); SEL.unshift({ sid, at: localIso(), dur, state: 'wait' }); seList();
 }
 function seChip() {          // 画面の上：まとめ中／できた
   const b = $('#seW'); if (!b) return; const w = SEL.find(x => x.state !== 'done'), seen = localStorage.getItem('seSeen') || '', d = SEL.find(x => x.state === 'done'); if (SE.on || !w && (!d || d.sid <= seen)) { b.hidden = true; return; }
@@ -145,12 +145,12 @@ async function seList() {
 }
 const seWaitT = x => { const s = Math.max(0, Math.round((Date.now() - new Date(x.at)) / 1000)); return x.state === 'seen' ? `Claude が聞いています　${mmss(s)}` : s > 120 ? `順番待ち　${mmss(s)}（Claude のアプリを開くと始まります）` : `Claude に渡しました　${mmss(s)}`; };
 // 前のセッションの途中で画面が閉じていたら、終わりの印を付けて渡す
-(async () => { const o = JSON.parse(localStorage.getItem('seOpen') || 'null'); if (o && o.sid) { localStorage.removeItem('seOpen'); await sePut(o.sid, 'z', new Blob([JSON.stringify({ dur: 0, at: localIso(), auto: true, broke: true })], { type: 'application/json' })); } setTimeout(() => { seFlush(); sePull(); lbLoad(); }, 600); })();
+(async () => { await TABOK; for (const k of ['seOpen:' + TAB, ...await tabLeft('seOpen')]) { let o = null; try { o = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { } if (SE.on && o && o.sid === SE.sid) continue; localStorage.removeItem(k); if (o && o.sid) await sePut(o.sid, 'z', new Blob([JSON.stringify({ dur: 0, at: localIso(), auto: true, broke: true })], { type: 'application/json' })); } setTimeout(() => { seFlush(); sePull(); lbLoad(); }, 600); })();
 
 // ================= 上＝聞く／下＝弾く =================
 // 上に取れたメロディーを並べ、押した時だけ1回鳴らす（ビートと録音は止めない）。弾いている途中で「今のを取る」と、上に増える
-const DK = Object.assign({ ids: [], i: 0, sid: '' }, (() => { try { return JSON.parse(localStorage.getItem('deck')) || {}; } catch (e) { return {}; } })(), { on: false, g: null, a: 0, len: 0, tm: 0 });
-const dkKeep = () => localStorage.setItem('deck', JSON.stringify({ ids: DK.ids, i: DK.i, sid: DK.sid, base: DK.base })), dkPh = () => LIB.find(p => p.id === DK.ids[DK.i]), dkTop = () => { if (curTab !== 'play') document.querySelector('nav [data-tab=play]').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+const DK = Object.assign({ ids: [], i: 0, sid: '' }, (() => { try { return JSON.parse(sessionStorage.getItem('deck') || localStorage.getItem('deck')) || {}; } catch (e) { return {}; } })(), { on: false, g: null, a: 0, len: 0, tm: 0 });
+const dkKeep = () => { const d = JSON.stringify({ ids: DK.ids, i: DK.i, sid: DK.sid, base: DK.base }); sessionStorage.setItem('deck', d); localStorage.setItem('deck', d); }, dkPh = () => LIB.find(p => p.id === DK.ids[DK.i]), dkTop = () => { if (curTab !== 'play') document.querySelector('nav [data-tab=play]').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 const dkTempo = () => { const ph = dkPh(); if (!ph || T.on && T.mode === 'rec') return; $('#bpm').value = Math.round(ph.bpm || 124); localStorage.setItem('bpm', $('#bpm').value); };
 function dkFrom(x, force) {          // セッションのまとめを上に並べる（同じセッションで自分が取った物は残す）
   if (!force && ((x.sid || '') <= (DK.sid || '') || x.sid < (DK.base || ''))) return; const n = (x.items || []).map(i => i.id).filter(i => LIB.some(p => p.id === i)); if (!n.length) return;
