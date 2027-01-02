@@ -157,3 +157,5 @@ header{flex-wrap:wrap;row-gap:6px}nav button,.logo,#sePill b,#seM,#sePill button
 .card .row{gap:5px}.card .row button{padding:6px 9px}.grid,.seg2{grid-template-columns:repeat(auto-fill,minmax(390px,1fr))}
 @media (max-width:640px){.grid,.seg2{grid-template-columns:1fr}.card .row .ez{display:none}.logo{display:none}nav{display:flex;flex:1;justify-content:space-between}nav button{padding:7px 7px;font-size:13.5px}#dkG{padding:8px 12px}}
 .finc>.row button,.finc>.row .cb{font-size:13px;padding:7px 11px}
+
+#lnS,#zmS{align-items:center}.lnL{color:var(--dim);font-size:13px;margin-right:7px}#lnS #ln1,#zmS #edZo{border-radius:6px 0 0 6px}#lnS button{min-width:34px}#zmS{margin-left:auto;align-self:center}

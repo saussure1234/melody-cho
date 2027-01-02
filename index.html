@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=6ada8582">
+<link rel="stylesheet" href="style.css?v=03480e17">
 </head>
 <body>
 <header>
@@ -106,14 +106,16 @@
     <span class="sp"></span>
     <label><input id="edBeat" type="checkbox" checked>ビート</label><input id="edCho" type="checkbox" checked hidden><label>テンポ <input id="edBpm" type="number" min="40" max="220"></label><select id="edBars" title="長さ"><option value="2">2小節</option><option value="4">4小節</option><option value="8">8小節</option><option value="16">16小節</option><option value="32">32小節</option></select>
   </div>
-  <div class="trs"><div class="trk t0" id="tr0"><button id="trN0" class="trn" title="弾く列をここにする（1）"></button><button id="trS0" class="sndb"></button><button id="trM0" class="trm">消音</button></div><div class="trk t1" id="tr1"><button id="trN1" class="trn" title="弾く列をここにする（2）"></button><button id="trS1" class="sndb"></button><button id="trM1" class="trm">消音</button></div><div class="trk t2" id="tr2"><button id="trN2" class="trn" title="弾く列をここにする（3）"></button><button id="trS2" class="sndb"></button><button id="trM2" class="trm">消音</button></div></div>
+  <div class="trs"><div class="trk t0" id="tr0"><button id="trN0" class="trn" title="弾く列をここにする（1）"></button><button id="trS0" class="sndb"></button><button id="trM0" class="trm">消音</button></div><div class="trk t1" id="tr1"><button id="trN1" class="trn" title="弾く列をここにする（2）"></button><button id="trS1" class="sndb"></button><button id="trM1" class="trm">消音</button></div><div class="trk t2" id="tr2"><button id="trN2" class="trn" title="弾く列をここにする（3）"></button><button id="trS2" class="sndb"></button><button id="trM2" class="trm">消音</button></div>
+    <span class="seg" id="zmS"><span class="lnL">拡大</span><button id="edZo" title="⌘←">－</button><button id="edZi" title="⌘→">＋</button></span>
+  </div>
   <div class="edb">
     <span class="seg"><button id="tPtr" class="tg" title="選ぶ・動かす（T で切り替え）">矢印</button><button id="tPen" class="tg" title="足す（⌘を押している間も鉛筆）">鉛筆</button><button id="tEra" class="tg" title="消す">消しゴム</button></span>
     <select id="edGrid" title="マス目"><option value="1">1拍</option><option value="0.5" selected>8分</option><option value="0.25">16分</option><option value="0.125">32分</option><option value="0.3333333333">3連</option><option value="0">なし</option></select><button id="edQ" title="Q">そろえる</button>
+    <span class="seg" id="lnS"><span class="lnL">長さ</span><button id="ln1" class="tg" title="1マスの長さにする">1</button><button id="ln2" class="tg" title="半マスの長さにする">½</button><button id="ln4" class="tg" title="¼マスの長さにする">¼</button><button id="lnM" title="¼マス短く（⌥⇧←）">－</button><button id="lnP" title="¼マス長く（⌥⇧→）">＋</button></span>
     <button id="edUndo" title="⌘Z">↶ 戻す</button><button id="edRedo" title="⇧⌘Z">↷</button>
     <span class="pop"><button id="edOpsB">編集 ▾</button><span class="popm" id="edOps" hidden><button id="edDel">消す<i>⌫</i></button><button id="edCopy">コピー<i>⌘C</i></button><button id="edPaste">貼り付け<i>⌘V</i></button><button id="edDup">右へくり返す<i>⌘R</i></button><button id="edDup4" hidden>4回にする</button><button id="edLeg" hidden>つなげる</button><hr><button id="edBasB">メロディー ⇄ ベース</button></span></span>
     <span class="pop"><button id="edChP">コード ▾</button><span class="popm" id="edChM" hidden><button id="edChoB">合うコードを3案</button><label>大きさ <input id="edCv" type="range" min="0" max="200" value="110"></label></span></span>
-    <span class="seg"><button id="edZo" title="⌘←">－</button><button id="edZi" title="⌘→">＋</button></span>
     <span class="sp"></span><button id="edRaw" hidden title="弾いた時のままの形に戻す">弾いたまま</button><button id="edNew">別に保存</button><button id="edFin" class="fin">提出 ▾</button><button id="edSave" class="big" title="⌘S">保存</button>
   </div>
   <canvas id="edRoll"></canvas>
@@ -136,11 +138,11 @@
  <div class="lbb"><div id="lbC"></div><div id="lbS"></div></div>
 </aside>
 <div id="toast"></div>
-<script>window.VER="6ada8582"</script>
-<script src="web.js?v=6ada8582"></script>
-<script src="app.js?v=6ada8582"></script>
-<script src="studio.js?v=6ada8582"></script>
-<script src="edit.js?v=6ada8582"></script>
-<script src="send.js?v=6ada8582"></script>
+<script>window.VER="03480e17"</script>
+<script src="web.js?v=03480e17"></script>
+<script src="app.js?v=03480e17"></script>
+<script src="studio.js?v=03480e17"></script>
+<script src="edit.js?v=03480e17"></script>
+<script src="send.js?v=03480e17"></script>
 </body>
 </html>
